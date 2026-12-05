@@ -263,7 +263,7 @@ function vGeral() {
     <div class="kpi"><span class="l">Custos</span><span class="fig">${brl(r.gastos)}</span>${delta(r.gastos, a?.gastos, true)}</div>
     <div class="kpi main"><span class="l">Resultado</span><span class="fig ${r.lucro >= 0 ? "pos" : "neg"}">${brl(r.lucro)}</span>${delta(r.lucro, a?.lucro)}</div>
     <div class="kpi"><span class="l">Margem</span><span class="fig">${pct(r.margem)}</span><span class="delta mut">${a ? "antes " + pct(a.margem) : "lucro ÷ faturamento"}</span></div>
-    <div class="kpi"><span class="l">Sobra após parcelas</span><span class="fig ${r.sobra >= 0 ? "pos" : "neg"}">${brl(r.sobra)}</span><span class="delta mut">parcelas ${brl(r.parc)}</span></div>
+    ${lim("dividas") ? `<div class="kpi"><span class="l">Sobra após parcelas</span><span class="fig ${r.sobra >= 0 ? "pos" : "neg"}">${brl(r.sobra)}</span><span class="delta mut">parcelas ${brl(r.parc)}</span></div>` : ""}
   </div>
   ${abaixo.length ? `<div class="alert"><b>Atenção:</b> ${abaixo.map((p) => esc(p.nome)).join(", ")} ${abaixo.length > 1 ? "estão sendo vendidos" : "está sendo vendido"} por menos do que custa, já contando as taxas de ${esc(S.neg.taxa)}%. <a href="#produtos">Rever preços</a></div>` : ""}
   <section class="block panel"><div class="head"><div><h2>Últimos meses</h2><p class="lead small" style="margin:0">Clique num mês para abrir.</p></div>
@@ -436,6 +436,7 @@ function vPromo() {
 
 /* ---------- dívidas ---------- */
 function vDiv() {
+  if (!lim("dividas")) return bloqueio("Controle de dívidas é dos planos pagos", "No Essencial e no Profissional você cadastra empréstimos, fornecedores e parcelas, vê quanto sobra no mês depois de pagar e em quanto tempo quita tudo.");
   const r = resultado(S.per);
   const meses = r.lucro > 0 ? Math.ceil(r.deve / r.lucro) : null, mp = r.parc ? Math.ceil(r.deve / r.parc) : null;
   $("#view").innerHTML = `<div class="head"><div><h1>Dívidas</h1><p class="lead">Quanto ainda falta pagar e a parcela de cada mês. As parcelas entram na “Sobra após parcelas”.</p></div><button type="button" class="pri" id="addD">+ Adicionar dívida</button></div>
@@ -505,13 +506,13 @@ function vCfg() {
 /* ---------- planos ---------- */
 function avisoLimite(o, n) { toast(`O plano ${S.plano.nome} permite até ${n} ${o}. Veja os planos para liberar mais.`); location.hash = "#planos"; }
 function bloqueio(t, d) {
-  $("#view").innerHTML = `<div class="empty" style="margin-top:24px;display:grid;gap:12px;justify-items:center"><h2>${esc(t)}</h2><p style="max-width:52ch;margin:0">${esc(d)}</p><div class="acts" style="justify-content:center;margin:0"><a class="btn pri" href="#planos">Ver planos</a><button type="button" id="bHoje">Voltar para ${esc(longo(hoje()))}</button></div></div>`;
-  $("#bHoje").onclick = async () => { S.mes = hoje(); await carregar(); shell(); };
+  $("#view").innerHTML = `<div class="empty" style="margin-top:24px;display:grid;gap:12px;justify-items:center"><h2>${esc(t)}</h2><p style="max-width:52ch;margin:0">${esc(d)}</p><div class="acts" style="justify-content:center;margin:0"><a class="btn pri" href="#planos">Ver planos</a><button type="button" id="bHoje">Voltar para a visão geral</button></div></div>`;
+  $("#bHoje").onclick = async () => { const outroMes = S.mes !== hoje(); S.mes = hoje(); location.hash = "#geral"; if (outroMes) { await carregar(); shell(); } };
 }
 const RECURSOS = (l) => [
   `${l.negocios} ${l.negocios === 1 ? "negócio" : "negócios"}`,
   l.produtos >= 9999 ? "Produtos ilimitados" : `Até ${l.produtos} produtos`,
-  l.dividas >= 9999 ? "Dívidas ilimitadas" : `Até ${l.dividas} dívidas`,
+  l.dividas >= 9999 ? "Controle de dívidas e parcelas" : l.dividas ? `Até ${l.dividas} dívidas` : "Sem controle de dívidas",
   `Histórico de ${l.meses_historico % 12 === 0 ? (l.meses_historico / 12 === 1 ? "1 ano" : l.meses_historico / 12 + " anos") : l.meses_historico + " meses"}`,
   l.promocoes >= 99 ? "Todas as promoções calculadas" : `${l.promocoes} promoção calculada por mês`,
   l.ia_mes ? `${l.ia_mes} ideias com IA por mês` : "Sem ideias com IA",
