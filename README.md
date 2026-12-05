@@ -20,7 +20,13 @@ Gestão financeira simples para pequenos negócios (hamburgueria, pizzaria, loja
 
 A chave em `js/config.js` é a chave **pública** do Supabase; ela pode ficar no código porque o acesso aos dados é bloqueado pelas regras de RLS.
 
-## Colocar no ar
+## Abrir pelo GitHub Codespaces (sem configurar nada)
+
+No repositório, clique em **Code → Codespaces → Create codespace on main**. Em 1 ou 2 minutos o site abre sozinho numa aba de visualização (porta 8000). Para abrir no navegador, vá na aba **Ports**, clique com o botão direito na porta 8000 e escolha **Open in Browser**.
+
+O endereço do Codespace muda a cada Codespace novo e só funciona enquanto ele estiver ligado. Para um endereço fixo, use o GitHub Pages abaixo.
+
+## Colocar no ar com endereço fixo
 
 1. **GitHub Pages**: no repositório, *Settings → Pages → Build and deployment → Source: Deploy from a branch*, branch `main`, pasta `/ (root)`. O endereço fica parecido com `https://arturdcmassa-cloud.github.io/lucra-/`.
 2. **Supabase → Authentication → URL Configuration**: em *Site URL* coloque o endereço do GitHub Pages, e adicione o mesmo endereço em *Redirect URLs*. Sem isso, os links de confirmação de e-mail e de troca de senha voltam para o endereço errado.
