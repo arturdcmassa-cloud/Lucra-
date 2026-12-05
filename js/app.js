@@ -34,7 +34,7 @@ const SEG = {
 };
 
 /* ---------- estado ---------- */
-const S = { user: null, negocios: [], neg: null, mes: hoje(), per: null, prods: [], vendas: {}, dividas: [], periodos: [], ideias: null, view: "geral" };
+const S = { user: null, negocios: [], neg: null, mes: hoje(), per: null, prods: [], vendas: {}, dividas: [], periodos: [], ideias: null, view: "geral", admin: false };
 
 /* ---------- salvamento com espera ---------- */
 const filas = {}; let pend = 0;
@@ -77,6 +77,7 @@ function telaLogin(modo = "entrar", aviso = "") {
     ${aviso ? `<div class="msg ${aviso.startsWith("!") ? "err" : "ok"}">${esc(aviso.replace(/^!/, ""))}</div>` : ""}
     ${modo !== "nova" ? `<label class="f" for="email">E-mail<input id="email" type="email" autocomplete="email" required></label>` : ""}
     ${modo !== "esqueci" ? `<label class="f" for="senha">${modo === "nova" ? "Nova senha" : "Senha"}<input id="senha" type="password" minlength="6" autocomplete="${modo === "entrar" ? "current-password" : "new-password"}" required>${modo !== "entrar" ? `<span class="h">Mínimo de 6 caracteres.</span>` : ""}</label>` : ""}
+    ${modo === "criar" ? `<p class="small mut" style="margin:0">Ao criar a conta, você concorda que a equipe do Lucra+ veja o seu e-mail, as datas de acesso e os nomes dos negócios cadastrados, para dar suporte. Os valores financeiros não aparecem para a equipe.</p>` : ""}
     <button class="pri" type="submit" id="bAuth">${{ entrar: "Entrar", criar: "Criar conta grátis", esqueci: "Enviar link de recuperação", nova: "Salvar nova senha" }[modo]}</button>
     ${modo === "entrar" ? `<button type="button" class="ghost small" data-modo="esqueci">Esqueci minha senha</button>` : ""}
     ${modo === "esqueci" ? `<button type="button" class="ghost small" data-modo="entrar">Voltar para o login</button>` : ""}
@@ -183,9 +184,11 @@ const VIEWS = [
   ["dividas", "Dívidas", '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'],
   ["config", "Configurações", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'],
 ];
+const ADMIN_VIEW = ["admin", "Painel do dono", '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/>'];
 function shell() {
-  const v = (location.hash.slice(1) || "geral"); S.view = VIEWS.some((x) => x[0] === v) ? v : "geral";
-  const links = (cls) => VIEWS.map(([k, n, d]) => `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ""}>${cls ? ic(d) : ""}${n}</a>`).join("");
+  const lista = S.admin ? [...VIEWS, ADMIN_VIEW] : VIEWS;
+  const v = (location.hash.slice(1) || "geral"); S.view = lista.some((x) => x[0] === v) ? v : "geral";
+  const links = (cls) => lista.map(([k, n, d]) => `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ""}>${cls ? ic(d) : ""}${n}</a>`).join("");
   app.innerHTML = `<div class="shell">
   <aside class="side"><div class="logo"><i>+</i>Lucra+</div><nav aria-label="Menu">${links(true)}</nav>
     <div class="neg-sel"><label class="small" for="negSel" style="color:#97a3b6">Negócio</label>
@@ -208,7 +211,7 @@ function shell() {
   $("#mes").onchange = (e) => ir(e.target.value);
   $("#mAnt").onclick = () => ir(addMes(S.mes, -1));
   $("#mProx").onclick = () => ir(addMes(S.mes, 1));
-  ({ geral: vGeral, lancamentos: vLanc, produtos: vProd, promocoes: vPromo, dividas: vDiv, config: vCfg })[S.view]();
+  ({ geral: vGeral, lancamentos: vLanc, produtos: vProd, promocoes: vPromo, dividas: vDiv, config: vCfg, admin: vAdmin })[S.view]();
   status();
 }
 
@@ -475,6 +478,40 @@ function vCfg() {
   };
 }
 
+/* ---------- painel do dono ---------- */
+const dataBR = (t) => (t ? new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–");
+async function vAdmin() {
+  const v = $("#view");
+  v.innerHTML = `<h1>Painel do dono</h1><p class="lead"><span class="spin"></span>Carregando…</p>`;
+  const [u, d] = await Promise.all([sb.rpc("admin_usuarios"), sb.rpc("admin_acessos_por_dia", { dias: 30 })]);
+  if (u.error || d.error) { v.innerHTML = `<h1>Painel do dono</h1><div class="empty" style="margin-top:16px">Não foi possível carregar o painel.</div>`; return; }
+  const us = u.data, dias = d.data, agora = Date.now(), DIA = 864e5;
+  const novos = us.filter((x) => agora - new Date(x.criado_em) < 30 * DIA).length;
+  const ativos = us.filter((x) => x.ultimo_acesso && agora - new Date(x.ultimo_acesso) < 7 * DIA).length;
+  const negs = us.reduce((s, x) => s + +x.negocios, 0), semNeg = us.filter((x) => !+x.negocios).length;
+  const acessos30 = dias.reduce((s, x) => s + +x.acessos, 0), mx = Math.max(1, ...dias.map((x) => +x.acessos));
+  const seg = (k) => (k || "").split(", ").map((x) => (SEG[x] ? SEG[x].nome.split(" /")[0] : x)).join(", ");
+  v.innerHTML = `<div class="head"><div><h1>Painel do dono</h1><p class="lead">Quem se cadastrou, quando acessou e o que já cadastrou. Valores financeiros dos negócios não aparecem aqui.</p></div><button type="button" id="bCsv">Baixar planilha (CSV)</button></div>
+  <div class="kpis"><div class="kpi main"><span class="l">Pessoas cadastradas</span><span class="fig">${us.length}</span><span class="delta mut">${novos} nos últimos 30 dias</span></div>
+  <div class="kpi"><span class="l">Ativas nos últimos 7 dias</span><span class="fig">${ativos}</span><span class="delta mut">${us.length ? pct(ativos / us.length) : "–"} do total</span></div>
+  <div class="kpi"><span class="l">Negócios cadastrados</span><span class="fig">${negs}</span><span class="delta mut">${semNeg} ${semNeg === 1 ? "pessoa ainda sem" : "pessoas ainda sem"} negócio</span></div>
+  <div class="kpi"><span class="l">Acessos em 30 dias</span><span class="fig">${acessos30}</span><span class="delta mut">aberturas do site, com login</span></div></div>
+  <section class="block panel"><div class="head"><div><h2>Acessos por dia</h2><p class="lead small" style="margin:0">Últimos 30 dias. Passe o mouse para ver quantas pessoas diferentes.</p></div></div>
+    <div style="display:flex;align-items:flex-end;gap:3px;height:140px;border-bottom:1px solid var(--line)">${dias.map((x) => `<div title="${esc(new Date(x.dia + "T12:00").toLocaleDateString("pt-BR"))}: ${+x.acessos} acessos, ${+x.pessoas} pessoas" style="flex:1;min-width:0;height:${Math.max(+x.acessos ? 4 : 1, (+x.acessos / mx) * 100)}%;background:${+x.acessos ? "var(--pri)" : "var(--line)"};border-radius:3px 3px 0 0"></div>`).join("")}</div>
+    <div style="display:flex;justify-content:space-between" class="small mut"><span>${esc(new Date(dias[0].dia + "T12:00").toLocaleDateString("pt-BR"))}</span><span>hoje</span></div></section>
+  <section class="block"><div class="head"><h2>Pessoas</h2><input id="busca" type="search" placeholder="Buscar por e-mail ou negócio" style="max-width:320px" aria-label="Buscar"></div>
+  ${us.length ? `<div class="panel scroll"><table><thead><tr><th>E-mail</th><th>Cadastro</th><th>Último acesso</th><th class="c">Acessos 30d</th><th>Negócios</th><th>Tipo</th><th class="c">Meses</th><th class="c">Produtos</th></tr></thead><tbody id="tU"></tbody></table></div>` : `<div class="empty">Ninguém se cadastrou ainda.</div>`}</section>`;
+  const linhas = (f) => us.filter((x) => !f || (x.email + " " + (x.nomes || "")).toLowerCase().includes(f)).map((x) => `<tr><td>${esc(x.email)}${x.confirmado ? "" : ` <span class="small neg">(não confirmou)</span>`}${x.user_id === S.user.id ? ` <span class="small mut">(você)</span>` : ""}</td><td class="num">${dataBR(x.criado_em)}</td><td class="num">${dataBR(x.ultimo_acesso || x.ultimo_login)}</td><td class="c">${+x.acessos_30d}</td><td>${esc(x.nomes || "–")}</td><td>${esc(seg(x.segmentos) || "–")}</td><td class="c">${+x.meses_lancados}</td><td class="c">${+x.produtos}</td></tr>`).join("") || `<tr><td colspan="8" class="mut">Nada encontrado.</td></tr>`;
+  if ($("#tU")) $("#tU").innerHTML = linhas("");
+  $("#busca").oninput = (e) => { if ($("#tU")) $("#tU").innerHTML = linhas(e.target.value.trim().toLowerCase()); };
+  $("#bCsv").onclick = () => {
+    const c = (x) => '"' + String(x ?? "").replace(/"/g, '""') + '"';
+    const csv = "\ufeff" + [["E-mail", "Confirmado", "Cadastro", "Último acesso", "Acessos 30 dias", "Negócios", "Tipo", "Meses lançados", "Produtos"].map(c).join(";"),
+      ...us.map((x) => [x.email, x.confirmado ? "sim" : "não", dataBR(x.criado_em), dataBR(x.ultimo_acesso || x.ultimo_login), x.acessos_30d, x.nomes, seg(x.segmentos), x.meses_lancados, x.produtos].map(c).join(";"))].join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = "lucra-usuarios.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+}
+
 /* ---------- início ---------- */
 let iniciando = false;
 async function iniciar() {
@@ -485,6 +522,12 @@ async function iniciar2() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return telaLogin();
   S.user = session.user;
+  try {
+    const k = "lucra_acesso_" + S.user.id, ult = +sessionStorage.getItem(k) || 0;
+    if (Date.now() - ult > 30 * 60 * 1000) { sessionStorage.setItem(k, Date.now()); sb.from("acessos").insert({}).then(() => {}); }
+  } catch {}
+  const adm = await sb.from("admins").select("user_id").maybeSingle();
+  S.admin = !!adm.data;
   S.negocios = await req(sb.from("negocios").select("*").order("created_at"));
   if (!S.negocios.length) return telaNovo(true);
   const salvo = localStorage.getItem("lucra_neg");
