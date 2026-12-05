@@ -191,6 +191,7 @@ const VIEWS = [
   ["geral", "Visão geral", '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'],
   ["lancamentos", "Vendas e custos", '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'],
   ["produtos", "Produtos", '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>'],
+  ["clientes", "Clientes", '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'],
   ["promocoes", "Promoções", '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'],
   ["dividas", "Dívidas", '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'],
   ["planos", "Planos", '<path d="M12 2l3 6.5 7 .9-5 4.8 1.2 7L12 18l-6.2 3.2L7 14.2 2 9.4l7-.9L12 2z"/>'],
@@ -201,6 +202,7 @@ const lim = (k) => +(S.plano?.limites?.[k] ?? 0);
 const pago = () => S.plano && S.plano.id !== "gratis";
 function shell() {
   const v = (location.hash.slice(1) || "geral"); S.view = VIEWS.some((x) => x[0] === v) ? v : "geral";
+  if (S.view !== "clientes" && S.crm) S.crm.sel = null;
   const links = (cls) => VIEWS.map(([k, n, d]) => `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ""}>${cls ? ic(d) : ""}${n}</a>`).join("") + (S.admin ? `<a href="admin.html">${cls ? ic(ICO_DONO) : ""}Painel do dono</a>` : "");
   app.innerHTML = `<div class="shell">
   <aside class="side"><div class="logo"><i>+</i>Lucra+</div><nav aria-label="Menu">${links(true)}</nav>
@@ -228,7 +230,7 @@ function shell() {
   $("#mAnt").onclick = () => ir(addMes(S.mes, -1));
   $("#mProx").onclick = () => ir(addMes(S.mes, 1));
   if (S.mes < addMes(hoje(), -(lim("meses_historico") - 1)) && S.view !== "planos" && S.view !== "config") { bloqueio(`O plano ${S.plano.nome} mostra os últimos ${lim("meses_historico")} meses`, `${longo(S.mes)[0].toUpperCase() + longo(S.mes).slice(1)} está guardado, mas só aparece nos planos pagos. O Essencial mostra 2 anos de histórico e o Profissional, 10 anos.`); status(); return; }
-  ({ geral: vGeral, lancamentos: vLanc, produtos: vProd, promocoes: vPromo, dividas: vDiv, config: vCfg, planos: vPlanos })[S.view]();
+  ({ geral: vGeral, lancamentos: vLanc, produtos: vProd, promocoes: vPromo, clientes: vCli, dividas: vDiv, config: vCfg, planos: vPlanos })[S.view]();
   status();
 }
 
@@ -332,11 +334,13 @@ function salvarVenda(p) {
 function vProd() {
   const cats = S.neg.categorias;
   $("#view").innerHTML = `<div class="head"><div><h1>Produtos de ${longo(S.mes)}</h1><p class="lead">${lim("produtos") < 9999 ? `Plano ${esc(S.plano.nome)}: ${S.prods.length} de ${lim("produtos")} produtos. ` : ""}Quantidade vendida no mês, preço de venda e quanto custa fazer ou comprar uma unidade. O custo é a base do preço mínimo das promoções.</p></div><button type="button" class="pri" id="addP">+ Adicionar produto</button></div>
+  ${blocoCardapio()}
   ${S.prods.length ? `<div class="panel scroll" style="margin-top:16px"><table class="tprod"><thead><tr><th>Produto</th><th>Categoria</th><th class="c">Qtd vendida</th><th class="c">Preço (R$)</th><th class="c">Custo de 1 (R$)</th><th class="c">Faturou</th><th class="c">Ganha por un.</th><th class="c">Mês anterior</th><th></th></tr></thead>
   <tbody>${S.prods.map((p) => `<tr data-id="${p.id}"><td><input aria-label="Nome" data-f="nome" value="${esc(p.nome)}"></td><td><select aria-label="Categoria" data-f="categoria">${[...new Set([...cats, p.categoria])].map((c) => `<option${c === p.categoria ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td><td><input class="n" inputmode="numeric" aria-label="Quantidade vendida" data-f="qtd" value="${qtd(p.id) || ""}" placeholder="0"></td><td><input class="n" inputmode="decimal" aria-label="Preço" data-f="preco" value="${inv(p.preco)}"></td><td><input class="n" inputmode="decimal" aria-label="Custo" data-f="custo" value="${inv(p.custo)}"></td><td class="c" data-o="fat"></td><td class="c" data-o="gan"></td><td class="c mut">${S.vendasAnt[p.id] ? S.vendasAnt[p.id].qtd : "–"}</td><td><button type="button" class="x" data-del aria-label="Remover ${esc(p.nome)}">×</button></td></tr>`).join("")}</tbody>
   <tfoot><tr><td colspan="5">Total pelos produtos</td><td class="c" id="ptot"></td><td colspan="3"></td></tr></tfoot></table></div>
   <p class="small mut" style="margin-top:10px">“Ganha por unidade” já desconta o custo e as taxas sobre a venda (${esc(S.neg.taxa)}%). Remover um produto o tira da lista, mas mantém o histórico dos meses anteriores.</p>`
-  : `<div class="empty" style="margin-top:16px">Nenhum produto ainda. Adicione o que você vende, com preço e custo.</div>`}`;
+  : `<div class="empty" style="margin-top:16px">Nenhum produto ainda. Adicione o que você vende, com preço e custo${COMIDA.includes(S.neg.segmento) && lim("cardapio") ? ", ou envie o cardápio acima" : ""}.</div>`}`;
+  const arq = $("#cdArq"); if (arq) arq.onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) lerCardapio(f); };
   const linha = (tr) => {
     const p = S.prods.find((x) => x.id === tr.dataset.id), g = ganho(+p.preco, +p.custo);
     tr.querySelector('[data-o="fat"]').textContent = brl(qtd(p.id) * +p.preco);
@@ -503,6 +507,195 @@ function vCfg() {
   };
 }
 
+/* ---------- clientes (CRM) ---------- */
+const COMIDA = ["hamburgueria", "pizzaria", "restaurante", "cafeteria"];
+const dataBR = (d) => (d ? new Date(d.length === 10 ? d + "T12:00" : d).toLocaleDateString("pt-BR") : "–");
+const diaHoje = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const zap = (t) => { let d = String(t || "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return "https://wa.me/" + d; };
+async function carregarCrm() {
+  const n = S.neg.id;
+  const [cl, it] = await Promise.all([
+    req(sb.from("clientes").select("*").eq("negocio_id", n).order("nome")),
+    req(sb.from("interacoes").select("*").eq("negocio_id", n).order("em", { ascending: false }).limit(5000)),
+  ]);
+  S.crm = { neg: n, clientes: cl, inter: it, filtro: S.crm?.neg === n ? S.crm.filtro : "todos", busca: S.crm?.neg === n ? S.crm.busca : "", sel: S.crm?.neg === n ? S.crm.sel : null };
+}
+function resumoCli(c) {
+  const its = S.crm.inter.filter((i) => i.cliente_id === c.id), compras = its.filter((i) => i.tipo === "compra");
+  return { its, compras: compras.length, gasto: soma(compras), ultima: compras[0]?.em || null };
+}
+async function vCli() {
+  if (S.crm?.neg !== S.neg.id) { $("#view").innerHTML = `<div class="loading" style="height:40vh"><span class="spin"></span>Carregando clientes…</div>`; await carregarCrm(); if (S.view !== "clientes") return; }
+  const C = S.crm;
+  if (C.sel && C.clientes.some((c) => c.id === C.sel)) return vCliente(C.sel);
+  C.sel = null;
+  const mesNum = S.mes.slice(5, 7), limite30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const lista = C.clientes.map((c) => ({ c, r: resumoCli(c) }));
+  const comprasMes = C.inter.filter((i) => i.tipo === "compra" && i.em.slice(0, 7) === S.mes);
+  const kNovos = C.clientes.filter((c) => c.created_at.slice(0, 7) === S.mes).length;
+  const kCompraram = new Set(comprasMes.map((i) => i.cliente_id)).size;
+  const ticket = comprasMes.length ? soma(comprasMes) / comprasMes.length : 0;
+  const F = {
+    todos: ["Todos", () => true],
+    aniver: [`Aniversariantes de ${MESES[+mesNum - 1]}`, (x) => x.c.aniversario && x.c.aniversario.slice(5, 7) === mesNum],
+    sumidos: ["Sumidos há +30 dias", (x) => x.r.ultima && x.r.ultima < limite30],
+    melhores: ["Melhores clientes", (x) => x.r.gasto > 0],
+  };
+  const q = C.busca.trim().toLowerCase();
+  let vis = lista.filter(F[C.filtro][1]).filter((x) => !q || [x.c.nome, x.c.telefone, x.c.email, ...(x.c.etiquetas || [])].join(" ").toLowerCase().includes(q));
+  if (C.filtro === "melhores") vis = vis.sort((a, b) => b.r.gasto - a.r.gasto).slice(0, 20);
+  if (C.filtro === "aniver") vis = vis.sort((a, b) => a.c.aniversario.slice(8) < b.c.aniversario.slice(8) ? -1 : 1);
+  $("#view").innerHTML = `<div class="head"><div><h1>Clientes</h1><p class="lead">Quem compra de você, quanto gasta e quando voltou pela última vez. Use para chamar no WhatsApp quem sumiu ou faz aniversário.</p></div><button type="button" class="pri" id="addC">+ Novo cliente</button></div>
+  <div class="kpis"><div class="kpi"><span class="l">Clientes cadastrados</span><span class="fig">${C.clientes.length}</span></div>
+  <div class="kpi"><span class="l">Novos em ${curto(S.mes)}</span><span class="fig">${kNovos}</span></div>
+  <div class="kpi"><span class="l">Compraram em ${curto(S.mes)}</span><span class="fig">${kCompraram}</span></div>
+  <div class="kpi"><span class="l">Ticket médio em ${curto(S.mes)}</span><span class="fig">${brl(ticket)}</span><span class="delta mut">${comprasMes.length} ${comprasMes.length === 1 ? "compra registrada" : "compras registradas"}</span></div></div>
+  <div class="crmbar"><div class="chips" role="group" aria-label="Filtro">${Object.entries(F).map(([k, [n]]) => `<button type="button" data-filtro="${k}" aria-pressed="${C.filtro === k}">${esc(n)}</button>`).join("")}</div>
+  <input type="search" id="cBusca" placeholder="Buscar nome, telefone ou etiqueta" aria-label="Buscar cliente" value="${esc(C.busca)}"></div>
+  ${vis.length ? `<div class="panel scroll" style="margin-top:12px;padding:0"><table class="tcli"><thead><tr><th>Cliente</th><th>Telefone</th><th class="c">Compras</th><th class="c">Total gasto</th><th class="c">Última compra</th><th>Etiquetas</th></tr></thead><tbody>
+  ${vis.map(({ c, r }) => `<tr data-cli="${c.id}" tabindex="0"><td><b>${esc(c.nome)}</b>${c.aniversario && c.aniversario.slice(5, 7) === mesNum ? ` <span class="etq">🎂 ${esc(c.aniversario.slice(8, 10))}/${esc(mesNum)}</span>` : ""}</td><td>${esc(c.telefone || "–")}</td><td class="c">${r.compras}</td><td class="c">${brl(r.gasto)}</td><td class="c${r.ultima && r.ultima < limite30 ? " neg" : ""}">${dataBR(r.ultima)}</td><td>${(c.etiquetas || []).map((e) => `<span class="etq">${esc(e)}</span>`).join(" ")}</td></tr>`).join("")}
+  </tbody></table></div>` : `<div class="empty" style="margin-top:12px">${C.clientes.length ? "Nenhum cliente neste filtro." : "Nenhum cliente ainda. Cadastre quem compra de você para acompanhar as compras e chamar de volta quem sumiu."}</div>`}`;
+  $("#view").oninput = (e) => { if (e.target.id === "cBusca") { C.busca = e.target.value; clearTimeout(vCli.t); vCli.t = setTimeout(() => { vCli(); const i = $("#cBusca"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); } };
+  $("#view").onchange = null;
+  const abrir = (tr) => { C.sel = tr.dataset.cli; vCli(); window.scrollTo(0, 0); };
+  $("#view").onclick = (e) => {
+    const f = e.target.closest("[data-filtro]"); if (f) { C.filtro = f.dataset.filtro; return vCli(); }
+    const tr = e.target.closest("tr[data-cli]"); if (tr) abrir(tr);
+  };
+  $("#view").onkeydown = (e) => { const tr = e.target.closest("tr[data-cli]"); if (tr && e.key === "Enter") abrir(tr); };
+  $("#addC").onclick = async () => {
+    const c = await req(sb.from("clientes").insert({ negocio_id: S.neg.id, nome: "Novo cliente" }).select().single());
+    C.clientes.push(c); C.sel = c.id; vCli(); const i = $("#cNome"); i.focus(); i.select();
+  };
+}
+function vCliente(id) {
+  const C = S.crm, c = C.clientes.find((x) => x.id === id), r = resumoCli(c), w = zap(c.telefone);
+  const TIPO = { compra: "Compra", contato: "Contato", nota: "Anotação" };
+  $("#view").innerHTML = `<p style="margin:0 0 8px"><a href="#clientes" id="cVolta">‹ Todos os clientes</a></p>
+  <div class="head"><div><h1>${esc(c.nome)}</h1><p class="lead">${r.compras} ${r.compras === 1 ? "compra" : "compras"} · ${brl(r.gasto)} no total${r.compras ? ` · ticket médio ${brl(r.gasto / r.compras)}` : ""} · última compra ${dataBR(r.ultima)}</p></div>
+  <div class="acts" style="margin:0">${w ? `<a class="btn pri" href="${w}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ""}<button type="button" id="cDel">Excluir cliente</button></div></div>
+  <div class="crmgrid">
+  <section class="panel"><h2 style="margin-top:0">Dados</h2><div class="fgrid">
+    <label class="f">Nome<input id="cNome" data-f="nome" value="${esc(c.nome)}"></label>
+    <label class="f">Telefone / WhatsApp<input data-f="telefone" inputmode="tel" value="${esc(c.telefone || "")}" placeholder="(11) 91234-5678"></label>
+    <label class="f">E-mail<input data-f="email" type="email" value="${esc(c.email || "")}"></label>
+    <label class="f">Aniversário<input data-f="aniversario" type="date" value="${esc(c.aniversario || "")}"></label>
+    <label class="f">Como conheceu<input data-f="origem" value="${esc(c.origem || "")}" placeholder="Instagram, indicação, aplicativo…"></label>
+    <label class="f">Etiquetas<input data-f="etiquetas" value="${esc((c.etiquetas || []).join(", "))}" placeholder="vip, delivery"><span class="h">Separe por vírgula</span></label>
+    <label class="f" style="grid-column:1/-1">Observações<textarea data-f="notas" rows="3" placeholder="Preferências, alergias, endereço…">${esc(c.notas || "")}</textarea></label>
+  </div></section>
+  <section class="panel"><h2 style="margin-top:0">Histórico</h2>
+    <form id="fInt" class="fint"><select id="iTipo" aria-label="Tipo"><option value="compra">Compra</option><option value="contato">Contato</option><option value="nota">Anotação</option></select>
+    <input id="iValor" class="n" inputmode="decimal" placeholder="Valor (R$)" aria-label="Valor"><input id="iData" type="date" value="${diaHoje()}" aria-label="Data">
+    <input id="iDesc" placeholder="O que foi? Ex.: 2 lanches + refri" aria-label="Descrição" style="grid-column:1/-1"><button type="submit" class="pri" style="grid-column:1/-1">Registrar</button></form>
+    ${r.its.length ? `<ol class="timeline">${r.its.map((i) => `<li data-int="${i.id}" class="t-${i.tipo}"><div><b>${TIPO[i.tipo]}${i.tipo === "compra" ? " · " + brl(i.valor) : ""}</b><span class="small mut"> ${dataBR(i.em)}</span>${i.descricao ? `<p>${esc(i.descricao)}</p>` : ""}</div><button type="button" class="x" data-delint aria-label="Apagar registro">×</button></li>`).join("")}</ol>` : `<p class="small mut">Nada registrado ainda.</p>`}
+  </section></div>`;
+  $("#cVolta").onclick = (e) => { e.preventDefault(); C.sel = null; vCli(); };
+  $("#view").onkeydown = null;
+  $("#view").oninput = $("#view").onchange = (e) => {
+    const f = e.target.dataset.f; if (!f) return;
+    let v = e.target.value;
+    if (f === "etiquetas") v = v.split(",").map((s) => s.trim()).filter(Boolean);
+    else if (f === "aniversario") v = v || null;
+    else if (f === "nome" && !v.trim()) return;
+    c[f] = v;
+    if (f === "nome") $("#view h1").textContent = v;
+    depois("c" + c.id, () => sb.from("clientes").update({ nome: c.nome, telefone: c.telefone, email: c.email, aniversario: c.aniversario, origem: c.origem, etiquetas: c.etiquetas || [], notas: c.notas }).eq("id", c.id));
+    if (f === "telefone" && e.type === "change") vCliente(id);
+  };
+  $("#iTipo").onchange = (e) => { e.stopPropagation(); $("#iValor").hidden = e.target.value !== "compra"; };
+  $("#fInt").onsubmit = async (e) => {
+    e.preventDefault();
+    const tipo = $("#iTipo").value, valor = tipo === "compra" ? num($("#iValor").value) : 0;
+    if (tipo === "compra" && !valor) { toast("Informe o valor da compra."); $("#iValor").focus(); return; }
+    const em = ($("#iData").value || diaHoje()) + "T12:00:00-03:00";
+    const i = await req(sb.from("interacoes").insert({ negocio_id: S.neg.id, cliente_id: c.id, tipo, valor, descricao: $("#iDesc").value.trim(), em }).select().single());
+    C.inter.push(i); C.inter.sort((a, b) => (a.em < b.em ? 1 : a.em > b.em ? -1 : 0)); vCliente(id); toast("Registrado.");
+  };
+  $("#view").onclick = async (e) => {
+    const b = e.target.closest("[data-delint]");
+    if (b) { const iid = b.closest("li").dataset.int; await req(sb.from("interacoes").delete().eq("id", iid)); C.inter = C.inter.filter((x) => x.id !== iid); return vCliente(id); }
+    if (e.target.id === "cDel") {
+      if (!confirm(`Excluir ${c.nome} e todo o histórico dessa pessoa?`)) return;
+      await req(sb.from("clientes").delete().eq("id", c.id));
+      C.clientes = C.clientes.filter((x) => x.id !== c.id); C.inter = C.inter.filter((x) => x.cliente_id !== c.id); C.sel = null; vCli(); toast("Cliente excluído.");
+    }
+  };
+}
+
+/* ---------- cardápio com IA ---------- */
+function blocoCardapio() {
+  if (!COMIDA.includes(S.neg.segmento)) return "";
+  if (!lim("cardapio")) return `<div class="panel cardapio trava" style="margin-top:16px"><div><h2>Cadastre os produtos pelo cardápio</h2><p class="small mut" style="margin:4px 0 0">Mande a foto ou o PDF do cardápio e a IA cria a lista de produtos com nome, categoria e preço. Disponível nos planos Essencial e Profissional.</p></div><a class="btn pri" href="#planos">Ver planos</a></div>`;
+  return `<div class="panel cardapio" style="margin-top:16px"><div><h2>Cadastre os produtos pelo cardápio</h2><p class="small mut" style="margin:4px 0 0" id="cdMsg">Mande a foto ou o PDF do cardápio (até 10 MB). A IA lê os itens e você revisa antes de salvar. Usa 1 das ${lim("ia_mes")} análises com IA do mês (usadas: ${+(S.plano?.ia_usadas || 0)}).</p></div>
+  <label class="btn pri" for="cdArq">Enviar cardápio</label><input type="file" id="cdArq" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden></div><div id="cdRev"></div>`;
+}
+async function lerCardapio(file) {
+  const m = $("#cdMsg"), lbl = $('label[for="cdArq"]');
+  const ext = (file.name.split(".").pop() || "").toLowerCase().replace("jpeg", "jpg");
+  if (!["jpg", "png", "webp", "gif", "pdf"].includes(ext)) { m.textContent = "Envie uma foto (JPG, PNG ou WEBP) ou um PDF."; return; }
+  if (file.size > 10 * 1024 * 1024) { m.textContent = "O arquivo passa de 10 MB. Tire uma foto menor ou divida o PDF."; return; }
+  if (+(S.plano?.ia_usadas || 0) >= lim("ia_mes")) { m.textContent = `Você já usou as ${lim("ia_mes")} análises com IA deste mês. O limite renova no dia 1º.`; return; }
+  lbl.classList.add("off"); m.innerHTML = '<span class="spin"></span>Enviando o arquivo…';
+  const caminho = `${S.neg.id}/${crypto.randomUUID()}.${ext}`;
+  const up = await sb.storage.from("cardapios").upload(caminho, file, { contentType: file.type || undefined });
+  if (up.error) { console.error(up.error); lbl.classList.remove("off"); m.textContent = "Não foi possível enviar o arquivo. Tente de novo."; return; }
+  m.innerHTML = '<span class="spin"></span>A IA está lendo o cardápio. Pode levar até um minuto…';
+  const { data, error } = await sb.functions.invoke("ler-cardapio", { body: { negocio_id: S.neg.id, caminho } });
+  lbl.classList.remove("off");
+  if (error) {
+    let cod = ""; try { cod = (await error.context.json()).erro; } catch {}
+    m.textContent = {
+      sem_chave: "A IA ainda não foi ativada neste site (falta a chave da API no Supabase). Cadastre os produtos à mão por enquanto.",
+      plano_sem_cardapio: "A leitura de cardápio faz parte dos planos pagos.",
+      limite_ia: `Você já usou as ${lim("ia_mes")} análises com IA deste mês. O limite renova no dia 1º.`,
+      limite: "Muitos pedidos seguidos. Tente de novo em alguns minutos.",
+      arquivo_ilegivel: "A IA não conseguiu ler esse arquivo. Tente uma foto mais nítida, de frente e com boa luz.",
+      formato_arquivo: "Envie uma foto (JPG, PNG ou WEBP) ou um PDF.",
+      arquivo_grande: "O arquivo passa de 10 MB.",
+      segmento: "A leitura de cardápio é para negócios de comida. Confira o tipo do negócio em Configurações.",
+    }[cod] || "Não deu para ler o cardápio agora. Tente de novo em instantes.";
+    return;
+  }
+  S.plano.ia_usadas = +(S.plano.ia_usadas || 0) + 1;
+  const ja = new Set(S.prods.map((p) => p.nome.trim().toLowerCase()));
+  const itens = (data.itens || []).map((i) => ({ ...i, repetido: ja.has(i.nome.trim().toLowerCase()) }));
+  if (!itens.length) { m.textContent = "A IA não encontrou itens com nome nesse arquivo. Tente uma foto mais nítida."; return; }
+  m.textContent = `A IA encontrou ${itens.length} ${itens.length === 1 ? "item" : "itens"}. Revise abaixo e salve.`;
+  revisaoCardapio(itens);
+}
+function revisaoCardapio(itens) {
+  const cats = S.neg.categorias, novos = itens.filter((i) => !i.repetido).length;
+  $("#cdRev").innerHTML = `<div class="panel scroll" style="margin-top:12px"><h2 style="margin-top:0">Revise antes de salvar</h2>
+  <p class="small mut">O <b>custo é uma estimativa da IA</b> para você não começar do zero: confira com os seus valores reais, porque ele define o preço mínimo das promoções. Itens que já existem na sua lista vêm desmarcados.</p>
+  <table class="tprod"><thead><tr><th><input type="checkbox" id="cdTodos" aria-label="Marcar todos"${novos === itens.length ? " checked" : ""}></th><th>Produto</th><th>Categoria</th><th class="c">Preço (R$)</th><th class="c">Custo estimado (R$)</th></tr></thead><tbody>
+  ${itens.map((i, k) => `<tr data-k="${k}"><td><input type="checkbox" data-ok aria-label="Importar ${esc(i.nome)}"${i.repetido ? "" : " checked"}></td><td><input data-f="nome" aria-label="Nome" value="${esc(i.nome)}">${i.repetido ? `<span class="small mut"> já cadastrado</span>` : ""}${i.descricao ? `<div class="small mut">${esc(i.descricao)}</div>` : ""}</td>
+  <td><select data-f="categoria" aria-label="Categoria">${[...new Set([...cats, i.categoria])].map((c) => `<option${c === i.categoria ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td>
+  <td><input class="n" data-f="preco" inputmode="decimal" aria-label="Preço" value="${inv(i.preco)}"></td><td><input class="n" data-f="custo" inputmode="decimal" aria-label="Custo estimado" value="${inv(i.custo)}"></td></tr>`).join("")}
+  </tbody></table><div class="acts"><button type="button" class="pri" id="cdSalvar">Adicionar marcados aos produtos</button><button type="button" id="cdCancelar">Descartar</button></div></div>`;
+  const rev = $("#cdRev");
+  rev.oninput = rev.onchange = (e) => {
+    e.stopPropagation();
+    if (e.target.id === "cdTodos") { rev.querySelectorAll("[data-ok]").forEach((c) => (c.checked = e.target.checked)); return; }
+    const tr = e.target.closest("tr[data-k]"), f = e.target.dataset.f; if (!tr || !f) return;
+    itens[+tr.dataset.k][f] = f === "preco" || f === "custo" ? num(e.target.value) : e.target.value;
+  };
+  rev.onclick = async (e) => {
+    e.stopPropagation();
+    if (e.target.id === "cdCancelar") { rev.innerHTML = ""; return; }
+    if (e.target.id !== "cdSalvar") return;
+    const ja = new Set(S.prods.map((p) => p.nome.trim().toLowerCase())), vistos = new Set();
+    const sel = [...rev.querySelectorAll("tr[data-k]")].filter((tr) => tr.querySelector("[data-ok]").checked).map((tr) => itens[+tr.dataset.k])
+      .filter((i) => { const n = i.nome.trim().toLowerCase(); if (!n || ja.has(n) || vistos.has(n)) return false; vistos.add(n); return true; });
+    if (!sel.length) { toast("Nenhum item novo marcado."); return; }
+    e.target.disabled = true;
+    try {
+      const novos = await req(sb.from("produtos").insert(sel.map((i) => ({ negocio_id: S.neg.id, nome: i.nome.trim().slice(0, 120), categoria: i.categoria, preco: +i.preco || 0, custo: +i.custo || 0 }))).select());
+      S.prods.push(...novos); vProd(); toast(`${novos.length} ${novos.length === 1 ? "produto adicionado" : "produtos adicionados"}. Confira os custos.`);
+    } catch { e.target.disabled = false; }
+  };
+}
+
 /* ---------- planos ---------- */
 function avisoLimite(o, n) { toast(`O plano ${S.plano.nome} permite até ${n} ${o}. Veja os planos para liberar mais.`); location.hash = "#planos"; }
 function bloqueio(t, d) {
@@ -516,6 +709,8 @@ const RECURSOS = (l) => [
   `Histórico de ${l.meses_historico % 12 === 0 ? (l.meses_historico / 12 === 1 ? "1 ano" : l.meses_historico / 12 + " anos") : l.meses_historico + " meses"}`,
   l.promocoes >= 99 ? "Todas as promoções calculadas" : `${l.promocoes} promoção calculada por mês`,
   l.ia_mes ? `${l.ia_mes} ideias com IA por mês` : "Sem ideias com IA",
+  "Clientes (CRM) com histórico de compras",
+  l.cardapio ? "Leitura de cardápio com IA (comida)" : "Sem leitura de cardápio com IA",
   l.exportar ? "Relatórios em planilha (CSV)" : null,
 ].filter(Boolean);
 function vPlanos() {
@@ -568,7 +763,7 @@ async function iniciar2() {
   const [adm, mp, pls] = await Promise.all([sb.from("admins").select("user_id").maybeSingle(), sb.rpc("meu_plano"), sb.from("planos").select("*").order("ordem")]);
   S.admin = !!adm.data;
   S.planos = pls.data || [];
-  S.plano = mp.data || { id: "gratis", nome: "Grátis", limites: S.planos[0]?.limites || { negocios: 1, produtos: 9999, dividas: 2, ia_mes: 0, meses_historico: 12, promocoes: 1 } };
+  S.plano = mp.data || { id: "gratis", nome: "Grátis", limites: S.planos[0]?.limites || { negocios: 1, produtos: 9999, dividas: 0, ia_mes: 0, meses_historico: 12, promocoes: 1, exportar: false, cardapio: false } };
   S.negocios = await req(sb.from("negocios").select("*").order("created_at"));
   if (!S.negocios.length) return telaNovo(true);
   const salvo = localStorage.getItem("lucra_neg");

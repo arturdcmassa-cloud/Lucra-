@@ -47,3 +47,8 @@ Qualquer servidor estático serve, por exemplo:
 ```bash
 python3 -m http.server 8000
 ```
+
+## Clientes (CRM) e leitura de cardápio
+
+- **Clientes**: em todos os planos. Cadastro, etiquetas, aniversário, histórico de compras/contatos, filtros (aniversariantes, sumidos há +30 dias, melhores) e botão de WhatsApp.
+- **Cardápio com IA** (Essencial e Profissional, só para hamburgueria, pizzaria, restaurante e cafeteria): em *Produtos*, envie a foto ou o PDF do cardápio; a Edge Function `ler-cardapio` lê os itens e você revisa antes de salvar. Cada leitura conta 1 na cota mensal de IA. Precisa do secret `ANTHROPIC_API_KEY`.

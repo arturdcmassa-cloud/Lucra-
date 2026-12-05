@@ -225,3 +225,33 @@ tfoot td{font-weight:700;border-bottom:0;padding-top:12px}
 .rowacts{display:flex;gap:6px;flex-wrap:wrap}
 .rowacts button,.rowacts select{min-height:36px;padding:4px 10px;font-size:14px;width:auto}
 @media(max-width:900px){.planos{grid-template-columns:1fr}}
+
+/* clientes (CRM) */
+.crmbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:20px}
+.crmbar input[type=search]{width:min(100%,22em)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border-radius:999px;min-height:36px;padding:0 14px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:var(--pri-ink)}
+.tcli{width:100%;border-collapse:collapse}
+.tcli th,.tcli td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left}
+.tcli th.c,.tcli td.c{text-align:right}
+.tcli tbody tr{cursor:pointer}
+.tcli tbody tr:hover,.tcli tbody tr:focus-visible{background:var(--surf);outline:none}
+.etq{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--pri-soft);color:var(--pri);white-space:nowrap}
+.crmgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin-top:16px;align-items:start}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}
+.fgrid textarea{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit;resize:vertical}
+.fint{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:16px}
+.timeline{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.timeline li{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--cost);border-radius:8px}
+.timeline li.t-compra{border-left-color:var(--green)}
+.timeline li.t-contato{border-left-color:var(--pri)}
+.timeline li p{margin:4px 0 0}
+
+/* cardápio com IA */
+.cardapio{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.cardapio h2{margin:0;font-size:18px}
+.cardapio > div{flex:1 1 320px}
+.cardapio.trava{border-style:dashed}
+label.btn{cursor:pointer}
+label.btn.off{pointer-events:none;opacity:.55}
