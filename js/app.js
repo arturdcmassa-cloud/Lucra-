@@ -331,7 +331,7 @@ function salvarVenda(p) {
 }
 function vProd() {
   const cats = S.neg.categorias;
-  $("#view").innerHTML = `<div class="head"><div><h1>Produtos de ${longo(S.mes)}</h1><p class="lead">${!pago() ? `Plano Grátis: ${S.prods.length} de ${lim("produtos")} produtos. ` : ""}Quantidade vendida no mês, preço de venda e quanto custa fazer ou comprar uma unidade. O custo é a base do preço mínimo das promoções.</p></div><button type="button" class="pri" id="addP">+ Adicionar produto</button></div>
+  $("#view").innerHTML = `<div class="head"><div><h1>Produtos de ${longo(S.mes)}</h1><p class="lead">${lim("produtos") < 9999 ? `Plano ${esc(S.plano.nome)}: ${S.prods.length} de ${lim("produtos")} produtos. ` : ""}Quantidade vendida no mês, preço de venda e quanto custa fazer ou comprar uma unidade. O custo é a base do preço mínimo das promoções.</p></div><button type="button" class="pri" id="addP">+ Adicionar produto</button></div>
   ${S.prods.length ? `<div class="panel scroll" style="margin-top:16px"><table class="tprod"><thead><tr><th>Produto</th><th>Categoria</th><th class="c">Qtd vendida</th><th class="c">Preço (R$)</th><th class="c">Custo de 1 (R$)</th><th class="c">Faturou</th><th class="c">Ganha por un.</th><th class="c">Mês anterior</th><th></th></tr></thead>
   <tbody>${S.prods.map((p) => `<tr data-id="${p.id}"><td><input aria-label="Nome" data-f="nome" value="${esc(p.nome)}"></td><td><select aria-label="Categoria" data-f="categoria">${[...new Set([...cats, p.categoria])].map((c) => `<option${c === p.categoria ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td><td><input class="n" inputmode="numeric" aria-label="Quantidade vendida" data-f="qtd" value="${qtd(p.id) || ""}" placeholder="0"></td><td><input class="n" inputmode="decimal" aria-label="Preço" data-f="preco" value="${inv(p.preco)}"></td><td><input class="n" inputmode="decimal" aria-label="Custo" data-f="custo" value="${inv(p.custo)}"></td><td class="c" data-o="fat"></td><td class="c" data-o="gan"></td><td class="c mut">${S.vendasAnt[p.id] ? S.vendasAnt[p.id].qtd : "–"}</td><td><button type="button" class="x" data-del aria-label="Remover ${esc(p.nome)}">×</button></td></tr>`).join("")}</tbody>
   <tfoot><tr><td colspan="5">Total pelos produtos</td><td class="c" id="ptot"></td><td colspan="3"></td></tr></tfoot></table></div>
@@ -512,7 +512,7 @@ const RECURSOS = (l) => [
   `${l.negocios} ${l.negocios === 1 ? "negócio" : "negócios"}`,
   l.produtos >= 9999 ? "Produtos ilimitados" : `Até ${l.produtos} produtos`,
   l.dividas >= 9999 ? "Dívidas ilimitadas" : `Até ${l.dividas} dívidas`,
-  `Histórico de ${l.meses_historico >= 120 ? "10 anos" : l.meses_historico >= 24 ? "2 anos" : l.meses_historico + " meses"}`,
+  `Histórico de ${l.meses_historico % 12 === 0 ? (l.meses_historico / 12 === 1 ? "1 ano" : l.meses_historico / 12 + " anos") : l.meses_historico + " meses"}`,
   l.promocoes >= 99 ? "Todas as promoções calculadas" : `${l.promocoes} promoção calculada por mês`,
   l.ia_mes ? `${l.ia_mes} ideias com IA por mês` : "Sem ideias com IA",
   l.exportar ? "Relatórios em planilha (CSV)" : null,
@@ -567,7 +567,7 @@ async function iniciar2() {
   const [adm, mp, pls] = await Promise.all([sb.from("admins").select("user_id").maybeSingle(), sb.rpc("meu_plano"), sb.from("planos").select("*").order("ordem")]);
   S.admin = !!adm.data;
   S.planos = pls.data || [];
-  S.plano = mp.data || { id: "gratis", nome: "Grátis", limites: S.planos[0]?.limites || { negocios: 1, produtos: 8, dividas: 2, ia_mes: 0, meses_historico: 3, promocoes: 1 } };
+  S.plano = mp.data || { id: "gratis", nome: "Grátis", limites: S.planos[0]?.limites || { negocios: 1, produtos: 9999, dividas: 2, ia_mes: 0, meses_historico: 12, promocoes: 1 } };
   S.negocios = await req(sb.from("negocios").select("*").order("created_at"));
   if (!S.negocios.length) return telaNovo(true);
   const salvo = localStorage.getItem("lucra_neg");
