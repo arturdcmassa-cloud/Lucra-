@@ -61,6 +61,11 @@ Deno.serve(async (req) => {
   const { data: neg } = await sb.from("negocios").select("id,nome,segmento,taxa,margem").eq("id", negocio_id).maybeSingle();
   if (!neg) return json({ erro: "negocio" }, 404);
 
+  // Cota mensal de ideias do plano (Grátis = 0)
+  const { data: plano } = await sb.rpc("meu_plano");
+  const limiteIA = +(plano?.limites?.ia_mes ?? 0);
+  if (+(plano?.ia_usadas ?? 0) >= limiteIA) return json({ erro: limiteIA ? "limite_ia" : "plano_sem_ia" }, 402);
+
   const ant = new Date(mes + "T12:00:00Z"); ant.setUTCMonth(ant.getUTCMonth() - 1);
   const mesAnt = ant.toISOString().slice(0, 8) + "01";
   const [{ data: prods }, { data: vendas }, { data: per }] = await Promise.all([

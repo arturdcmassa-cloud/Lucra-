@@ -194,3 +194,34 @@ tfoot td{font-weight:700;border-bottom:0;padding-top:12px}
  .topbar{padding-block:10px}
  table{font-size:14px}
 }
+
+/* planos */
+.plano-tag{color:var(--mut);text-decoration:none;font-weight:600}
+.plano-tag.pago{color:var(--pri)}
+.planos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px;align-items:stretch}
+.plano{position:relative;border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px;background:var(--bg)}
+.plano.destaque{border:2px solid var(--pri);box-shadow:0 8px 24px -12px color-mix(in srgb,var(--pri) 45%,transparent)}
+.plano.atual{background:var(--surf)}
+.plano .selo{position:absolute;top:-12px;left:24px;background:var(--pri);color:var(--pri-ink);font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+.plano .preco{display:flex;align-items:baseline;gap:6px;margin:4px 0}
+.plano .preco b{font-family:"Inter Tight",sans-serif;font-size:36px;letter-spacing:-.02em;white-space:nowrap}
+.plano ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px;flex:1;font-size:15px}
+.plano li{padding-left:24px;position:relative}
+.plano li::before{content:"✓";position:absolute;left:0;color:var(--green);font-weight:700}
+.plano li.nao{color:var(--mut)}
+.plano li.nao::before{content:"–";color:var(--mut)}
+.plano button,.plano .btn{width:100%}
+.pc.trava{border-style:dashed;justify-content:center;background:var(--surf)}
+.pc.trava .btn{align-self:start}
+
+/* painel do dono */
+.dono-top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:14px max(3vw,16px);background:var(--side);color:#e8edf5}
+.dono-top .logo{color:#fff}
+.dono-top a{color:#b6c2d6}
+.dono{max-width:1240px;margin:0 auto;padding:28px max(3vw,16px) 48px}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--surf2);color:var(--mut);white-space:nowrap}
+.pill.essencial{background:var(--pri-soft);color:var(--pri)}
+.pill.profissional{background:color-mix(in srgb,var(--green) 15%,var(--bg));color:var(--green)}
+.rowacts{display:flex;gap:6px;flex-wrap:wrap}
+.rowacts button,.rowacts select{min-height:36px;padding:4px 10px;font-size:14px;width:auto}
+@media(max-width:900px){.planos{grid-template-columns:1fr}}

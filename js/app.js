@@ -34,7 +34,7 @@ const SEG = {
 };
 
 /* ---------- estado ---------- */
-const S = { user: null, negocios: [], neg: null, mes: hoje(), per: null, prods: [], vendas: {}, dividas: [], periodos: [], ideias: null, view: "geral", admin: false };
+const S = { user: null, negocios: [], neg: null, mes: hoje(), per: null, prods: [], vendas: {}, dividas: [], periodos: [], ideias: null, view: "geral", admin: false, plano: null, planos: [] };
 
 /* ---------- salvamento com espera ---------- */
 const filas = {}; let pend = 0;
@@ -48,7 +48,18 @@ function depois(chave, fn, ms = 700) {
     finally { pend = Math.max(0, pend - 1); status(); }
   }, ms);
 }
-async function req(p) { const { data, error } = await p; if (error) { console.error(error); toast("Erro: " + (error.message || "tente de novo")); throw error; } return data; }
+const LIMITE_MSG = { negocios: "negócios", produtos: "produtos", dividas: "dívidas" };
+async function req(p) {
+  const { data, error } = await p;
+  if (error) {
+    console.error(error);
+    const m = /limite_plano:(\w+)/.exec(error.message || "");
+    if (m) { toast(`Você chegou ao limite de ${LIMITE_MSG[m[1]] || "itens"} do plano ${S.plano?.nome || "Grátis"}. Veja os planos para liberar mais.`); location.hash = "#planos"; }
+    else toast("Erro: " + (error.message || "tente de novo"));
+    throw error;
+  }
+  return data;
+}
 
 /* ---------- autenticação ---------- */
 function telaLogin(modo = "entrar", aviso = "") {
@@ -182,27 +193,32 @@ const VIEWS = [
   ["produtos", "Produtos", '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>'],
   ["promocoes", "Promoções", '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'],
   ["dividas", "Dívidas", '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'],
+  ["planos", "Planos", '<path d="M12 2l3 6.5 7 .9-5 4.8 1.2 7L12 18l-6.2 3.2L7 14.2 2 9.4l7-.9L12 2z"/>'],
   ["config", "Configurações", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'],
 ];
-const ADMIN_VIEW = ["admin", "Painel do dono", '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/>'];
+const ICO_DONO = '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/>';
+const lim = (k) => +(S.plano?.limites?.[k] ?? 0);
+const pago = () => S.plano && S.plano.id !== "gratis";
 function shell() {
-  const lista = S.admin ? [...VIEWS, ADMIN_VIEW] : VIEWS;
-  const v = (location.hash.slice(1) || "geral"); S.view = lista.some((x) => x[0] === v) ? v : "geral";
-  const links = (cls) => lista.map(([k, n, d]) => `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ""}>${cls ? ic(d) : ""}${n}</a>`).join("");
+  const v = (location.hash.slice(1) || "geral"); S.view = VIEWS.some((x) => x[0] === v) ? v : "geral";
+  const links = (cls) => VIEWS.map(([k, n, d]) => `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ""}>${cls ? ic(d) : ""}${n}</a>`).join("") + (S.admin ? `<a href="admin.html">${cls ? ic(ICO_DONO) : ""}Painel do dono</a>` : "");
   app.innerHTML = `<div class="shell">
   <aside class="side"><div class="logo"><i>+</i>Lucra+</div><nav aria-label="Menu">${links(true)}</nav>
     <div class="neg-sel"><label class="small" for="negSel" style="color:#97a3b6">Negócio</label>
       <select id="negSel">${S.negocios.map((n) => `<option value="${n.id}"${n.id === S.neg.id ? " selected" : ""}>${esc(n.nome)}</option>`).join("")}<option value="__novo">+ Cadastrar outro negócio</option></select>
       <button type="button" id="bSair">Sair</button></div></aside>
   <div class="main">
-    <header class="topbar"><div class="who"><b>${esc(S.neg.nome)}</b><span class="small mut">${esc(S.user.email)}</span></div>
+    <header class="topbar"><div class="who"><b>${esc(S.neg.nome)}</b><span class="small mut">${esc(S.user.email)} · <a href="#planos" class="plano-tag${pago() ? " pago" : ""}">Plano ${esc(S.plano?.nome || "Grátis")}</a></span></div>
       <div class="ctl"><div class="monthnav"><button type="button" id="mAnt" aria-label="Mês anterior">‹</button><input type="month" id="mes" value="${S.mes}" aria-label="Mês"><button type="button" id="mProx" aria-label="Próximo mês">›</button></div>
       <span class="save" id="save">Salvo</span></div></header>
     <nav class="mobnav" aria-label="Menu">${links(false)}<a href="#" id="bSair2">Sair</a></nav>
     <main class="content" id="view"></main>
   </div></div>`;
   $("#negSel").onchange = async (e) => {
-    if (e.target.value === "__novo") return telaNovo(false);
+    if (e.target.value === "__novo") {
+      if (S.negocios.length >= lim("negocios")) { e.target.value = S.neg.id; toast(`O plano ${S.plano.nome} permite ${lim("negocios")} ${lim("negocios") === 1 ? "negócio" : "negócios"}. O Profissional permite até 5.`); location.hash = "#planos"; return; }
+      return telaNovo(false);
+    }
     S.neg = S.negocios.find((n) => n.id === e.target.value); localStorage.setItem("lucra_neg", S.neg.id);
     await carregar(); shell();
   };
@@ -211,7 +227,8 @@ function shell() {
   $("#mes").onchange = (e) => ir(e.target.value);
   $("#mAnt").onclick = () => ir(addMes(S.mes, -1));
   $("#mProx").onclick = () => ir(addMes(S.mes, 1));
-  ({ geral: vGeral, lancamentos: vLanc, produtos: vProd, promocoes: vPromo, dividas: vDiv, config: vCfg, admin: vAdmin })[S.view]();
+  if (S.mes < addMes(hoje(), -(lim("meses_historico") - 1)) && S.view !== "planos" && S.view !== "config") { bloqueio(`O plano ${S.plano.nome} mostra os últimos ${lim("meses_historico")} meses`, `${longo(S.mes)[0].toUpperCase() + longo(S.mes).slice(1)} está guardado, mas só aparece nos planos pagos. O Essencial mostra 2 anos de histórico e o Profissional, 10 anos.`); status(); return; }
+  ({ geral: vGeral, lancamentos: vLanc, produtos: vProd, promocoes: vPromo, dividas: vDiv, config: vCfg, planos: vPlanos })[S.view]();
   status();
 }
 
@@ -232,7 +249,9 @@ function vGeral() {
   const abaixo = S.prods.filter((p) => +p.preco > 0 && ganho(+p.preco, +p.custo) < 0);
   const top = [...ps].sort((x, y) => qtd(y.id) - qtd(x.id)).slice(0, 6);
   const contrib = ps.map((p) => ({ p, v: qtd(p.id) * ganho(+p.preco, +p.custo) })).sort((x, y) => y.v - x.v).slice(0, 6);
-  const meses = [...S.periodos].filter((p) => soma(p.receitas) || soma(p.custos)).slice(-12).reverse();
+  const corte = addMes(hoje(), -(lim("meses_historico") - 1)) + "-01";
+  const meses = [...S.periodos].filter((p) => (soma(p.receitas) || soma(p.custos)) && p.mes >= corte).slice(-12).reverse();
+  const escondidos = S.periodos.filter((p) => p.mes < corte).length;
   const mx = Math.max(1, ...meses.map((p) => Math.max(soma(p.receitas), soma(p.custos))));
   const barras = (arr, val, cor, fmt) => { const m = Math.max(1, ...arr.map(val)); return arr.map((x) => `<div class="rk"><span>${esc(x.p ? x.p.nome : x.nome)}</span><div class="t"><div style="width:${Math.max(0, val(x) / m * 100).toFixed(1)}%;background:${cor}"></div></div><span class="v">${fmt(val(x))}</span></div>`).join(""); };
 
@@ -249,7 +268,7 @@ function vGeral() {
   ${abaixo.length ? `<div class="alert"><b>Atenção:</b> ${abaixo.map((p) => esc(p.nome)).join(", ")} ${abaixo.length > 1 ? "estão sendo vendidos" : "está sendo vendido"} por menos do que custa, já contando as taxas de ${esc(S.neg.taxa)}%. <a href="#produtos">Rever preços</a></div>` : ""}
   <section class="block panel"><div class="head"><div><h2>Últimos meses</h2><p class="lead small" style="margin:0">Clique num mês para abrir.</p></div>
     <div class="legend"><span><i style="background:var(--pri)"></i>Faturamento</span><span><i style="background:var(--cost)"></i>Custos</span></div></div>
-    <div class="months">${meses.length ? meses.map((p) => { const k = p.mes.slice(0, 7), x = resultado(p); return `<button type="button" class="mrow${k === S.mes ? " sel" : ""}" data-mes="${k}"><span>${curto(k)}</span><span class="bars"><div style="width:${(x.vendas / mx * 100).toFixed(1)}%;background:var(--pri)"></div><div style="width:${(x.gastos / mx * 100).toFixed(1)}%;background:var(--cost)"></div></span><span class="r ${x.lucro >= 0 ? "pos" : "neg"}">${x.lucro >= 0 ? "+" : "−"}${brl(Math.abs(x.lucro))}</span></button>`; }).join("") : `<div class="empty">Os meses lançados aparecem aqui.</div>`}</div>
+    ${escondidos ? `<p class="small mut">No plano ${esc(S.plano.nome)} o histórico mostra os últimos ${lim("meses_historico")} meses. Seus lançamentos antigos continuam guardados. <a href="#planos">Ver planos</a></p>` : ""}<div class="months">${meses.length ? meses.map((p) => { const k = p.mes.slice(0, 7), x = resultado(p); return `<button type="button" class="mrow${k === S.mes ? " sel" : ""}" data-mes="${k}"><span>${curto(k)}</span><span class="bars"><div style="width:${(x.vendas / mx * 100).toFixed(1)}%;background:var(--pri)"></div><div style="width:${(x.gastos / mx * 100).toFixed(1)}%;background:var(--cost)"></div></span><span class="r ${x.lucro >= 0 ? "pos" : "neg"}">${x.lucro >= 0 ? "+" : "−"}${brl(Math.abs(x.lucro))}</span></button>`; }).join("") : `<div class="empty">Os meses lançados aparecem aqui.</div>`}</div>
   </section>
   <section class="block cols">
     <div class="panel"><h2>Mais vendidos</h2><p class="lead small" style="margin:0">Quantidade no mês</p><div class="rank">${top.length ? barras(top.map((p) => ({ p })), (x) => qtd(x.p.id), "var(--pri)", (v) => v.toLocaleString("pt-BR")) : `<div class="empty">Lance as quantidades em <a href="#produtos">Produtos</a>.</div>`}</div></div>
@@ -281,7 +300,9 @@ function vLanc() {
       <div class="acts" style="margin-top:4px"><button type="button" id="addC">+ Adicionar custo</button></div>
       <div class="tot"><span>Total gasto</span><span id="tg"></span></div></div>
   </div>
-  <div class="kpis" id="resLanc"></div>`;
+  <div class="kpis" id="resLanc"></div>
+  <div class="acts">${lim("exportar") ? `<button type="button" id="bExp">Baixar relatório de todos os meses (CSV)</button>` : `<a class="btn" href="#planos">Baixar relatório em planilha (plano Profissional)</a>`}</div>`;
+  if ($("#bExp")) $("#bExp").onclick = exportar;
   const atual = () => {
     const r = resultado(S.per); $("#tv").textContent = brl(r.vendas); $("#tg").textContent = brl(r.gastos);
     const pv = S.prods.reduce((s, x) => s + qtd(x.id) * +x.preco, 0);
@@ -310,7 +331,7 @@ function salvarVenda(p) {
 }
 function vProd() {
   const cats = S.neg.categorias;
-  $("#view").innerHTML = `<div class="head"><div><h1>Produtos de ${longo(S.mes)}</h1><p class="lead">Quantidade vendida no mês, preço de venda e quanto custa fazer ou comprar uma unidade. O custo é a base do preço mínimo das promoções.</p></div><button type="button" class="pri" id="addP">+ Adicionar produto</button></div>
+  $("#view").innerHTML = `<div class="head"><div><h1>Produtos de ${longo(S.mes)}</h1><p class="lead">${!pago() ? `Plano Grátis: ${S.prods.length} de ${lim("produtos")} produtos. ` : ""}Quantidade vendida no mês, preço de venda e quanto custa fazer ou comprar uma unidade. O custo é a base do preço mínimo das promoções.</p></div><button type="button" class="pri" id="addP">+ Adicionar produto</button></div>
   ${S.prods.length ? `<div class="panel scroll" style="margin-top:16px"><table class="tprod"><thead><tr><th>Produto</th><th>Categoria</th><th class="c">Qtd vendida</th><th class="c">Preço (R$)</th><th class="c">Custo de 1 (R$)</th><th class="c">Faturou</th><th class="c">Ganha por un.</th><th class="c">Mês anterior</th><th></th></tr></thead>
   <tbody>${S.prods.map((p) => `<tr data-id="${p.id}"><td><input aria-label="Nome" data-f="nome" value="${esc(p.nome)}"></td><td><select aria-label="Categoria" data-f="categoria">${[...new Set([...cats, p.categoria])].map((c) => `<option${c === p.categoria ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td><td><input class="n" inputmode="numeric" aria-label="Quantidade vendida" data-f="qtd" value="${qtd(p.id) || ""}" placeholder="0"></td><td><input class="n" inputmode="decimal" aria-label="Preço" data-f="preco" value="${inv(p.preco)}"></td><td><input class="n" inputmode="decimal" aria-label="Custo" data-f="custo" value="${inv(p.custo)}"></td><td class="c" data-o="fat"></td><td class="c" data-o="gan"></td><td class="c mut">${S.vendasAnt[p.id] ? S.vendasAnt[p.id].qtd : "–"}</td><td><button type="button" class="x" data-del aria-label="Remover ${esc(p.nome)}">×</button></td></tr>`).join("")}</tbody>
   <tfoot><tr><td colspan="5">Total pelos produtos</td><td class="c" id="ptot"></td><td colspan="3"></td></tr></tfoot></table></div>
@@ -342,6 +363,7 @@ function vProd() {
     S.prods = S.prods.filter((p) => p.id !== id); vProd(); toast("Produto removido da lista.");
   };
   $("#addP").onclick = async () => {
+    if (S.prods.length >= lim("produtos")) return avisoLimite("produtos", lim("produtos"));
     const p = await req(sb.from("produtos").insert({ negocio_id: S.neg.id, nome: "Novo produto", categoria: cats[0] || "Produto" }).select().single());
     S.prods.push(p); vProd(); const i = $(`tr[data-id="${p.id}"] input`); i.focus(); i.select();
   };
@@ -382,20 +404,21 @@ function cartoes(lista) {
 }
 function vPromo() {
   const ia = (S.ideias || []).map((x) => montar(x.titulo, x.itens, x.preco, x.por_que, "ia", x.como_divulgar)).filter(Boolean);
-  const calc = calculadas();
+  const todas = calculadas(), calc = todas.slice(0, lim("promocoes")), presas = todas.length - calc.length;
+  const iaLim = lim("ia_mes"), iaUsadas = +(S.plano?.ia_usadas || 0);
   $("#view").innerHTML = `<div class="head"><div><h1>Promoções sem prejuízo</h1><p class="lead">O preço mínimo cobre o custo dos itens, as taxas sobre a venda e a margem que você definir. Nenhuma promoção abaixo dele é mostrada: se a IA errar, o preço é corrigido para cima.</p></div></div>
   <div class="panel" style="margin-top:16px"><div class="cfgrow">
     <label class="f" for="cTaxa">Taxas sobre a venda (%)<input id="cTaxa" class="n" inputmode="decimal" value="${inv(S.neg.taxa)}"><span class="h">Cartão, aplicativo e imposto</span></label>
     <label class="f" for="cMarg">Margem mínima (%)<input id="cMarg" class="n" inputmode="decimal" value="${inv(S.neg.margem)}"><span class="h">Paga aluguel, salários e o seu lucro</span></label>
-    <button type="button" class="pri" id="bIA">Gerar ideias com IA</button></div>
-    <p class="small mut" id="iaMsg" style="margin:12px 0 0">A IA analisa as vendas de ${longo(S.mes)} e do mês anterior.</p></div>
+    ${iaLim ? `<button type="button" class="pri" id="bIA">Gerar ideias com IA</button>` : `<a class="btn pri" href="#planos">Liberar ideias com IA</a>`}</div>
+    <p class="small mut" id="iaMsg" style="margin:12px 0 0">${iaLim ? `A IA analisa as vendas de ${longo(S.mes)} e do mês anterior. Usadas este mês: ${iaUsadas} de ${iaLim}.` : "As ideias com IA fazem parte dos planos Essencial (10 por mês) e Profissional (50 por mês)."}</p></div>
   ${ia.length ? `<section class="block"><h2>Sugestões da IA</h2><div class="cards">${cartoes(ia)}</div></section>` : ""}
   <section class="block"><h2>Promoções calculadas</h2><p class="lead small">Feitas pelas regras do Lucra+ a partir dos mais e menos vendidos.</p>
-  ${calc.length ? `<div class="cards">${cartoes(calc)}</div>` : `<div class="empty" style="margin-top:12px">Cadastre produtos com preço, custo e quantidade vendida em <a href="#produtos">Produtos</a>.</div>`}</section>`;
+  ${calc.length ? `<div class="cards">${cartoes(calc)}${presas ? `<article class="pc trava"><h3>Mais ${presas} ${presas === 1 ? "promoção pronta" : "promoções prontas"}</h3><p>No plano Grátis você vê 1 promoção calculada por mês. Os planos pagos mostram todas, mais as ideias com IA.</p><a class="btn pri" href="#planos">Ver planos</a></article>` : ""}</div>` : `<div class="empty" style="margin-top:12px">Cadastre produtos com preço, custo e quantidade vendida em <a href="#produtos">Produtos</a>.</div>`}</section>`;
   const cfg = () => depois("neg", () => sb.from("negocios").update({ taxa: S.neg.taxa, margem: S.neg.margem }).eq("id", S.neg.id), 900);
   $("#cTaxa").onchange = (e) => { S.neg.taxa = Math.min(80, num(e.target.value)); cfg(); vPromo(); };
   $("#cMarg").onchange = (e) => { S.neg.margem = Math.min(80, num(e.target.value)); cfg(); vPromo(); };
-  $("#bIA").onclick = async () => {
+  if ($("#bIA")) $("#bIA").onclick = async () => {
     const b = $("#bIA"), m = $("#iaMsg");
     if (!S.prods.some((p) => +p.preco > 0)) { m.textContent = "Cadastre os produtos com preço antes."; return; }
     b.disabled = true; m.innerHTML = '<span class="spin"></span>Analisando as vendas…';
@@ -404,10 +427,10 @@ function vPromo() {
     b.disabled = false;
     if (error) {
       let cod = ""; try { cod = (await error.context.json()).erro; } catch {}
-      m.textContent = { sem_chave: "A IA ainda não foi ativada neste site (falta a chave da API no Supabase). As promoções calculadas abaixo continuam valendo.", limite: "Muitos pedidos seguidos. Tente de novo em alguns minutos.", sem_produtos: "Cadastre os produtos com preço antes." }[cod] || "Não deu para gerar as ideias agora. Tente de novo em instantes.";
+      m.textContent = { sem_chave: "A IA ainda não foi ativada neste site (falta a chave da API no Supabase). As promoções calculadas abaixo continuam valendo.", limite: "Muitos pedidos seguidos. Tente de novo em alguns minutos.", sem_produtos: "Cadastre os produtos com preço antes.", limite_ia: `Você já usou as ${iaLim} ideias com IA deste mês. O limite renova no dia 1º${S.plano.id === "essencial" ? ", ou passe para o Profissional (50 por mês)" : ""}.`, plano_sem_ia: "As ideias com IA fazem parte dos planos pagos." }[cod] || "Não deu para gerar as ideias agora. Tente de novo em instantes.";
       return;
     }
-    S.ideias = data.promocoes; vPromo(); $("#iaMsg").textContent = `Ideias geradas agora para ${longo(S.mes)}. Os preços foram conferidos.`;
+    S.ideias = data.promocoes; S.plano.ia_usadas = iaUsadas + 1; vPromo(); $("#iaMsg").textContent = `Ideias geradas agora para ${longo(S.mes)}. Os preços foram conferidos.`;
   };
 }
 
@@ -435,7 +458,8 @@ function vDiv() {
     const id = b.closest("tr").dataset.id;
     await req(sb.from("dividas").delete().eq("id", id)); S.dividas = S.dividas.filter((d) => d.id !== id); vDiv();
   };
-  $("#addD").onclick = async () => { const d = await req(sb.from("dividas").insert({ negocio_id: S.neg.id }).select().single()); S.dividas.push(d); vDiv(); $(`tr[data-id="${d.id}"] input`).focus(); };
+  $("#addD").onclick = async () => {
+    if (S.dividas.length >= lim("dividas")) return avisoLimite("dívidas", lim("dividas")); const d = await req(sb.from("dividas").insert({ negocio_id: S.neg.id }).select().single()); S.dividas.push(d); vDiv(); $(`tr[data-id="${d.id}"] input`).focus(); };
 }
 
 /* ---------- configurações ---------- */
@@ -478,38 +502,48 @@ function vCfg() {
   };
 }
 
-/* ---------- painel do dono ---------- */
-const dataBR = (t) => (t ? new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–");
-async function vAdmin() {
-  const v = $("#view");
-  v.innerHTML = `<h1>Painel do dono</h1><p class="lead"><span class="spin"></span>Carregando…</p>`;
-  const [u, d] = await Promise.all([sb.rpc("admin_usuarios"), sb.rpc("admin_acessos_por_dia", { dias: 30 })]);
-  if (u.error || d.error) { v.innerHTML = `<h1>Painel do dono</h1><div class="empty" style="margin-top:16px">Não foi possível carregar o painel.</div>`; return; }
-  const us = u.data, dias = d.data, agora = Date.now(), DIA = 864e5;
-  const novos = us.filter((x) => agora - new Date(x.criado_em) < 30 * DIA).length;
-  const ativos = us.filter((x) => x.ultimo_acesso && agora - new Date(x.ultimo_acesso) < 7 * DIA).length;
-  const negs = us.reduce((s, x) => s + +x.negocios, 0), semNeg = us.filter((x) => !+x.negocios).length;
-  const acessos30 = dias.reduce((s, x) => s + +x.acessos, 0), mx = Math.max(1, ...dias.map((x) => +x.acessos));
-  const seg = (k) => (k || "").split(", ").map((x) => (SEG[x] ? SEG[x].nome.split(" /")[0] : x)).join(", ");
-  v.innerHTML = `<div class="head"><div><h1>Painel do dono</h1><p class="lead">Quem se cadastrou, quando acessou e o que já cadastrou. Valores financeiros dos negócios não aparecem aqui.</p></div><button type="button" id="bCsv">Baixar planilha (CSV)</button></div>
-  <div class="kpis"><div class="kpi main"><span class="l">Pessoas cadastradas</span><span class="fig">${us.length}</span><span class="delta mut">${novos} nos últimos 30 dias</span></div>
-  <div class="kpi"><span class="l">Ativas nos últimos 7 dias</span><span class="fig">${ativos}</span><span class="delta mut">${us.length ? pct(ativos / us.length) : "–"} do total</span></div>
-  <div class="kpi"><span class="l">Negócios cadastrados</span><span class="fig">${negs}</span><span class="delta mut">${semNeg} ${semNeg === 1 ? "pessoa ainda sem" : "pessoas ainda sem"} negócio</span></div>
-  <div class="kpi"><span class="l">Acessos em 30 dias</span><span class="fig">${acessos30}</span><span class="delta mut">aberturas do site, com login</span></div></div>
-  <section class="block panel"><div class="head"><div><h2>Acessos por dia</h2><p class="lead small" style="margin:0">Últimos 30 dias. Passe o mouse para ver quantas pessoas diferentes.</p></div></div>
-    <div style="display:flex;align-items:flex-end;gap:3px;height:140px;border-bottom:1px solid var(--line)">${dias.map((x) => `<div title="${esc(new Date(x.dia + "T12:00").toLocaleDateString("pt-BR"))}: ${+x.acessos} acessos, ${+x.pessoas} pessoas" style="flex:1;min-width:0;height:${Math.max(+x.acessos ? 4 : 1, (+x.acessos / mx) * 100)}%;background:${+x.acessos ? "var(--pri)" : "var(--line)"};border-radius:3px 3px 0 0"></div>`).join("")}</div>
-    <div style="display:flex;justify-content:space-between" class="small mut"><span>${esc(new Date(dias[0].dia + "T12:00").toLocaleDateString("pt-BR"))}</span><span>hoje</span></div></section>
-  <section class="block"><div class="head"><h2>Pessoas</h2><input id="busca" type="search" placeholder="Buscar por e-mail ou negócio" style="max-width:320px" aria-label="Buscar"></div>
-  ${us.length ? `<div class="panel scroll"><table><thead><tr><th>E-mail</th><th>Cadastro</th><th>Último acesso</th><th class="c">Acessos 30d</th><th>Negócios</th><th>Tipo</th><th class="c">Meses</th><th class="c">Produtos</th></tr></thead><tbody id="tU"></tbody></table></div>` : `<div class="empty">Ninguém se cadastrou ainda.</div>`}</section>`;
-  const linhas = (f) => us.filter((x) => !f || (x.email + " " + (x.nomes || "")).toLowerCase().includes(f)).map((x) => `<tr><td>${esc(x.email)}${x.confirmado ? "" : ` <span class="small neg">(não confirmou)</span>`}${x.user_id === S.user.id ? ` <span class="small mut">(você)</span>` : ""}</td><td class="num">${dataBR(x.criado_em)}</td><td class="num">${dataBR(x.ultimo_acesso || x.ultimo_login)}</td><td class="c">${+x.acessos_30d}</td><td>${esc(x.nomes || "–")}</td><td>${esc(seg(x.segmentos) || "–")}</td><td class="c">${+x.meses_lancados}</td><td class="c">${+x.produtos}</td></tr>`).join("") || `<tr><td colspan="8" class="mut">Nada encontrado.</td></tr>`;
-  if ($("#tU")) $("#tU").innerHTML = linhas("");
-  $("#busca").oninput = (e) => { if ($("#tU")) $("#tU").innerHTML = linhas(e.target.value.trim().toLowerCase()); };
-  $("#bCsv").onclick = () => {
-    const c = (x) => '"' + String(x ?? "").replace(/"/g, '""') + '"';
-    const csv = "\ufeff" + [["E-mail", "Confirmado", "Cadastro", "Último acesso", "Acessos 30 dias", "Negócios", "Tipo", "Meses lançados", "Produtos"].map(c).join(";"),
-      ...us.map((x) => [x.email, x.confirmado ? "sim" : "não", dataBR(x.criado_em), dataBR(x.ultimo_acesso || x.ultimo_login), x.acessos_30d, x.nomes, seg(x.segmentos), x.meses_lancados, x.produtos].map(c).join(";"))].join("\r\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = "lucra-usuarios.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+/* ---------- planos ---------- */
+function avisoLimite(o, n) { toast(`O plano ${S.plano.nome} permite até ${n} ${o}. Veja os planos para liberar mais.`); location.hash = "#planos"; }
+function bloqueio(t, d) {
+  $("#view").innerHTML = `<div class="empty" style="margin-top:24px;display:grid;gap:12px;justify-items:center"><h2>${esc(t)}</h2><p style="max-width:52ch;margin:0">${esc(d)}</p><div class="acts" style="justify-content:center;margin:0"><a class="btn pri" href="#planos">Ver planos</a><button type="button" id="bHoje">Voltar para ${esc(longo(hoje()))}</button></div></div>`;
+  $("#bHoje").onclick = async () => { S.mes = hoje(); await carregar(); shell(); };
+}
+const RECURSOS = (l) => [
+  `${l.negocios} ${l.negocios === 1 ? "negócio" : "negócios"}`,
+  l.produtos >= 9999 ? "Produtos ilimitados" : `Até ${l.produtos} produtos`,
+  l.dividas >= 9999 ? "Dívidas ilimitadas" : `Até ${l.dividas} dívidas`,
+  `Histórico de ${l.meses_historico >= 120 ? "10 anos" : l.meses_historico >= 24 ? "2 anos" : l.meses_historico + " meses"}`,
+  l.promocoes >= 99 ? "Todas as promoções calculadas" : `${l.promocoes} promoção calculada por mês`,
+  l.ia_mes ? `${l.ia_mes} ideias com IA por mês` : "Sem ideias com IA",
+  l.exportar ? "Relatórios em planilha (CSV)" : null,
+].filter(Boolean);
+function vPlanos() {
+  const pl = S.planos, atual = S.plano.id, pedido = S.plano.pedido;
+  const ate = S.plano.valido_ate ? new Date(S.plano.valido_ate).toLocaleDateString("pt-BR") : null;
+  $("#view").innerHTML = `<h1>Planos</h1><p class="lead">Seu plano atual é o <b>${esc(S.plano.nome)}</b>${ate ? `, válido até ${esc(ate)}` : ""}. ${pedido ? `Você pediu o plano ${esc(pl.find((p) => p.id === pedido)?.nome || pedido)}: assim que o pagamento for confirmado, ele é liberado.` : "Mude quando quiser, sem fidelidade."}</p>
+  <div class="planos">${pl.map((p) => `<article class="plano${p.id === "essencial" ? " destaque" : ""}${p.id === atual ? " atual" : ""}">
+    ${p.id === "essencial" ? `<span class="selo">Mais escolhido</span>` : ""}
+    <h2>${esc(p.nome)}</h2><p class="mut small" style="margin:0">${{ gratis: "Para conhecer e organizar o básico.", essencial: "Para quem quer controlar o mês e vender mais.", profissional: "Para quem tem mais de um negócio ou loja." }[p.id] || ""}</p>
+    <div class="preco">${+p.preco_mensal ? `<b>${brl(p.preco_mensal)}</b><span class="mut">/mês</span>` : `<b>R$ 0</b><span class="mut">para sempre</span>`}</div>
+    <ul>${RECURSOS(p.limites).map((r) => `<li${/^Sem /.test(r) ? ' class="nao"' : ""}>${esc(r)}</li>`).join("")}</ul>
+    ${p.id === atual ? `<button type="button" disabled>Seu plano atual</button>` : p.id === "gratis" ? `<span class="small mut">Para voltar ao Grátis, fale com o suporte.</span>` : pedido === p.id ? `<button type="button" disabled>Pedido enviado</button>` : `<button type="button" class="${p.id === "essencial" ? "pri" : ""}" data-pedir="${p.id}">Quero o ${esc(p.nome)}</button>`}
+  </article>`).join("")}</div>
+  <p class="small mut" style="margin-top:16px">Ao pedir um plano, você recebe por e-mail (${esc(S.user.email)}) as instruções de pagamento por Pix. O plano é liberado assim que o pagamento é confirmado, normalmente no mesmo dia. Seus dados continuam guardados se você mudar de plano.</p>`;
+  $("#view").onclick = async (e) => {
+    const b = e.target.closest("[data-pedir]"); if (!b) return;
+    b.disabled = true;
+    try {
+      await req(sb.from("pedidos_plano").insert({ plano: b.dataset.pedir }));
+      S.plano.pedido = b.dataset.pedir; vPlanos(); toast("Pedido enviado. Você vai receber as instruções de pagamento por e-mail.");
+    } catch { b.disabled = false; }
   };
+}
+function exportar() {
+  const c = (x) => '"' + String(x ?? "").replace(/"/g, '""') + '"';
+  const linhas = [["Mês", "Faturamento", "Custos", "Resultado", "Margem"].map(c).join(";")];
+  for (const p of S.periodos) { const r = resultado(p); linhas.push([p.mes.slice(0, 7), r.vendas.toFixed(2).replace(".", ","), r.gastos.toFixed(2).replace(".", ","), r.lucro.toFixed(2).replace(".", ","), (r.margem * 100).toFixed(1).replace(".", ",") + "%"].map(c).join(";")); }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = `lucra-${S.neg.nome.replace(/[^\w-]+/g, "-").toLowerCase()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 /* ---------- início ---------- */
@@ -530,8 +564,10 @@ async function iniciar2() {
     const k = "lucra_acesso_" + S.user.id, ult = +sessionStorage.getItem(k) || 0;
     if (Date.now() - ult > 30 * 60 * 1000) { sessionStorage.setItem(k, Date.now()); sb.from("acessos").insert({}).then(() => {}); }
   } catch {}
-  const adm = await sb.from("admins").select("user_id").maybeSingle();
+  const [adm, mp, pls] = await Promise.all([sb.from("admins").select("user_id").maybeSingle(), sb.rpc("meu_plano"), sb.from("planos").select("*").order("ordem")]);
   S.admin = !!adm.data;
+  S.planos = pls.data || [];
+  S.plano = mp.data || { id: "gratis", nome: "Grátis", limites: S.planos[0]?.limites || { negocios: 1, produtos: 8, dividas: 2, ia_mes: 0, meses_historico: 3, promocoes: 1 } };
   S.negocios = await req(sb.from("negocios").select("*").order("created_at"));
   if (!S.negocios.length) return telaNovo(true);
   const salvo = localStorage.getItem("lucra_neg");
