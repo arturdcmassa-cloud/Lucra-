@@ -519,8 +519,12 @@ async function iniciar() {
   try { await iniciar2(); } finally { iniciando = false; }
 }
 async function iniciar2() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const erroLink = h.get("error_code");
+  if (erroLink) history.replaceState(null, "", location.pathname);
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) return telaLogin();
+  if (!session) return telaLogin("entrar", erroLink ? (erroLink === "otp_expired" ? "!Esse link já foi usado ou venceu. Se você já tinha clicado nele antes, a conta já está confirmada: é só entrar." : "!Não foi possível abrir o link do e-mail. Tente entrar ou peça um novo link.") : "");
+  if (/access_token|type=/.test(location.hash)) history.replaceState(null, "", location.pathname);
   S.user = session.user;
   try {
     const k = "lucra_acesso_" + S.user.id, ult = +sessionStorage.getItem(k) || 0;
