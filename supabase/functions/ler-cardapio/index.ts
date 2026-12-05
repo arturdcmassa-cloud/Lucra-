@@ -41,14 +41,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "metodo" }, 405);
 
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  // Limpa espaços, quebras de linha e caracteres invisíveis que vêm junto ao colar a chave
+  const key = (Deno.env.get("ANTHROPIC_API_KEY") ?? "").replace(/[^A-Za-z0-9_\-]/g, "");
   if (!key) return json({ erro: "sem_chave" }, 503);
+  const bruta = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
+  if (bruta.length !== key.length) console.warn(`chave tinha ${bruta.length - key.length} caractere(s) inválido(s), removidos; tamanho final ${key.length}`);
+  if (!key.startsWith("sk-ant-")) return json({ erro: "chave_invalida" }, 502);
 
-  const { negocio_id, caminho } = await req.json().catch(() => ({}));
-  if (typeof negocio_id !== "string" || typeof caminho !== "string" || !caminho.startsWith(negocio_id + "/")) return json({ erro: "parametros" }, 400);
-  const ext = caminho.split(".").pop()!.toLowerCase();
-  const mime = TIPOS[ext];
-  if (!mime) return json({ erro: "formato_arquivo" }, 400);
+  const corpo = await req.json().catch(() => ({}));
+  const negocio_id = corpo.negocio_id;
+  const caminhos: string[] = Array.isArray(corpo.caminhos) ? corpo.caminhos : typeof corpo.caminho === "string" ? [corpo.caminho] : [];
+  if (typeof negocio_id !== "string" || !caminhos.length || caminhos.length > 8 || caminhos.some((c) => typeof c !== "string" || !c.startsWith(negocio_id + "/"))) return json({ erro: "parametros" }, 400);
+  const mimes = caminhos.map((c) => TIPOS[c.split(".").pop()!.toLowerCase()]);
+  if (mimes.some((m) => !m)) return json({ erro: "formato_arquivo" }, 400);
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
@@ -63,17 +68,22 @@ Deno.serve(async (req) => {
   if (!plano?.limites?.cardapio) return json({ erro: "plano_sem_cardapio" }, 402);
   if (+(plano.ia_usadas ?? 0) >= +(plano.limites.ia_mes ?? 0)) return json({ erro: "limite_ia" }, 402);
 
-  const { data: arquivo, error: errArq } = await sb.storage.from("cardapios").download(caminho);
-  if (errArq || !arquivo) return json({ erro: "arquivo" }, 404);
-  if (arquivo.size > 10 * 1024 * 1024) return json({ erro: "arquivo_grande" }, 400);
-  const dados = encodeBase64(new Uint8Array(await arquivo.arrayBuffer()));
-
-  const bloco = mime === "application/pdf"
-    ? { type: "document", source: { type: "base64", media_type: mime, data: dados } }
-    : { type: "image", source: { type: "base64", media_type: mime, data: dados } };
+  const blocos = [];
+  let total = 0;
+  for (let k = 0; k < caminhos.length; k++) {
+    const { data: arquivo, error: errArq } = await sb.storage.from("cardapios").download(caminhos[k]);
+    if (errArq || !arquivo) return json({ erro: "arquivo" }, 404);
+    total += arquivo.size;
+    if (arquivo.size > 10 * 1024 * 1024 || total > 25 * 1024 * 1024) return json({ erro: "arquivo_grande" }, 400);
+    const dados = encodeBase64(new Uint8Array(await arquivo.arrayBuffer()));
+    blocos.push(mimes[k] === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: mimes[k], data: dados } }
+      : { type: "image", source: { type: "base64", media_type: mimes[k], data: dados } });
+  }
 
   const categorias = (neg.categorias ?? []).join(", ");
   const prompt = `Este é o cardápio de "${neg.nome}" (${neg.segmento}), um negócio no Brasil.
+${blocos.length > 1 ? `O cardápio veio em ${blocos.length} fotos/arquivos (páginas diferentes). Junte tudo numa lista só, sem repetir itens que aparecem em mais de uma foto.\n` : ""}As fotos podem estar tortas, com reflexo ou tiradas de longe: leia com atenção.
 Liste todos os itens à venda que aparecem no cardápio.
 - nome: como está no cardápio, sem o preço. Se o mesmo item tem tamanhos com preços diferentes (ex.: pizza média e grande), crie um item para cada tamanho, com o tamanho no nome.
 - categoria: escolha exatamente uma destas: ${categorias}. Se nenhuma servir, use a mais próxima.
@@ -89,7 +99,7 @@ Não invente itens que não estão no cardápio. Ignore combos já montados só 
       model: "claude-opus-5-5",
       max_tokens: 16000,
       output_config: { effort: "low", format: { type: "json_schema", schema } },
-      messages: [{ role: "user", content: [bloco, { type: "text", text: prompt }] }],
+      messages: [{ role: "user", content: [...blocos, { type: "text", text: prompt }] }],
     } as any);
   } catch (e) {
     const err = e as { status?: number; message?: string };
@@ -114,6 +124,6 @@ Não invente itens que não estão no cardápio. Ignore combos já montados só 
     descricao: String(i.descricao ?? "").slice(0, 300),
   })).filter((i) => i.nome);
 
-  await sb.from("cardapios").insert({ negocio_id, arquivo: caminho, itens });
+  await sb.from("cardapios").insert({ negocio_id, arquivo: caminhos.join(","), itens });
   return json({ itens });
 });

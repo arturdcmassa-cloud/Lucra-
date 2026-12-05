@@ -340,7 +340,7 @@ function vProd() {
   <tfoot><tr><td colspan="5">Total pelos produtos</td><td class="c" id="ptot"></td><td colspan="3"></td></tr></tfoot></table></div>
   <p class="small mut" style="margin-top:10px">“Ganha por unidade” já desconta o custo e as taxas sobre a venda (${esc(S.neg.taxa)}%). Remover um produto o tira da lista, mas mantém o histórico dos meses anteriores.</p>`
   : `<div class="empty" style="margin-top:16px">Nenhum produto ainda. Adicione o que você vende, com preço e custo${COMIDA.includes(S.neg.segmento) && lim("cardapio") ? ", ou envie o cardápio acima" : ""}.</div>`}`;
-  const arq = $("#cdArq"); if (arq) arq.onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) lerCardapio(f); };
+  const arq = $("#cdArq"); if (arq) arq.onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) lerCardapio(f); };
   const linha = (tr) => {
     const p = S.prods.find((x) => x.id === tr.dataset.id), g = ganho(+p.preco, +p.custo);
     tr.querySelector('[data-o="fat"]').textContent = brl(qtd(p.id) * +p.preco);
@@ -627,21 +627,47 @@ function vCliente(id) {
 function blocoCardapio() {
   if (!COMIDA.includes(S.neg.segmento)) return "";
   if (!lim("cardapio")) return `<div class="panel cardapio trava" style="margin-top:16px"><div><h2>Cadastre os produtos pelo cardápio</h2><p class="small mut" style="margin:4px 0 0">Mande a foto ou o PDF do cardápio e a IA cria a lista de produtos com nome, categoria e preço. Disponível nos planos Essencial e Profissional.</p></div><a class="btn pri" href="#planos">Ver planos</a></div>`;
-  return `<div class="panel cardapio" style="margin-top:16px"><div><h2>Cadastre os produtos pelo cardápio</h2><p class="small mut" style="margin:4px 0 0" id="cdMsg">Mande a foto ou o PDF do cardápio (até 10 MB). A IA lê os itens e você revisa antes de salvar. Usa 1 das ${lim("ia_mes")} análises com IA do mês (usadas: ${+(S.plano?.ia_usadas || 0)}).</p></div>
-  <label class="btn pri" for="cdArq">Enviar cardápio</label><input type="file" id="cdArq" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden></div><div id="cdRev"></div>`;
+  return `<div class="panel cardapio" style="margin-top:16px"><div><h2>Cadastre os produtos pelo cardápio</h2><p class="small mut" style="margin:4px 0 0" id="cdMsg">Tire fotos do cardápio (pode escolher várias de uma vez, uma por página) ou mande o PDF. A IA lê os itens e você revisa antes de salvar. Usa 1 das ${lim("ia_mes")} análises com IA do mês (usadas: ${+(S.plano?.ia_usadas || 0)}).</p></div>
+  <label class="btn pri" for="cdArq">Enviar fotos do cardápio</label><input type="file" id="cdArq" accept="image/*,application/pdf" multiple hidden></div><div id="cdRev"></div>`;
 }
-async function lerCardapio(file) {
+// Converte qualquer foto (inclusive de iPhone) em JPEG de até 2000 px, para enviar rápido e a IA ler bem
+async function prepararFoto(file) {
+  let img;
+  try { img = await createImageBitmap(file); }
+  catch { img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = URL.createObjectURL(file); }); }
+  const w = img.width, h = img.height, k = Math.min(1, 2000 / Math.max(w, h));
+  const cv = document.createElement("canvas"); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+  return await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.85));
+}
+async function lerCardapio(files) {
   const m = $("#cdMsg"), lbl = $('label[for="cdArq"]');
-  const ext = (file.name.split(".").pop() || "").toLowerCase().replace("jpeg", "jpg");
-  if (!["jpg", "png", "webp", "gif", "pdf"].includes(ext)) { m.textContent = "Envie uma foto (JPG, PNG ou WEBP) ou um PDF."; return; }
-  if (file.size > 10 * 1024 * 1024) { m.textContent = "O arquivo passa de 10 MB. Tire uma foto menor ou divida o PDF."; return; }
+  files = [...files].slice(0, 8);
+  if (!files.length) return;
   if (+(S.plano?.ia_usadas || 0) >= lim("ia_mes")) { m.textContent = `Você já usou as ${lim("ia_mes")} análises com IA deste mês. O limite renova no dia 1º.`; return; }
-  lbl.classList.add("off"); m.innerHTML = '<span class="spin"></span>Enviando o arquivo…';
-  const caminho = `${S.neg.id}/${crypto.randomUUID()}.${ext}`;
-  const up = await sb.storage.from("cardapios").upload(caminho, file, { contentType: file.type || undefined });
-  if (up.error) { console.error(up.error); lbl.classList.remove("off"); m.textContent = "Não foi possível enviar o arquivo. Tente de novo."; return; }
-  m.innerHTML = '<span class="spin"></span>A IA está lendo o cardápio. Pode levar até um minuto…';
-  const { data, error } = await sb.functions.invoke("ler-cardapio", { body: { negocio_id: S.neg.id, caminho } });
+  lbl.classList.add("off"); m.innerHTML = `<span class="spin"></span>Preparando ${files.length === 1 ? "o arquivo" : files.length + " arquivos"}…`;
+  const caminhos = [];
+  try {
+    for (const f of files) {
+      const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+      let blob = f, ext = "pdf";
+      if (!pdf) {
+        try { blob = await prepararFoto(f); ext = "jpg"; }
+        catch { throw new Error("foto"); }
+      } else if (f.size > 10 * 1024 * 1024) throw new Error("grande");
+      const caminho = `${S.neg.id}/${crypto.randomUUID()}.${ext}`;
+      m.innerHTML = `<span class="spin"></span>Enviando ${caminhos.length + 1} de ${files.length}…`;
+      const up = await sb.storage.from("cardapios").upload(caminho, blob, { contentType: pdf ? "application/pdf" : "image/jpeg" });
+      if (up.error) { console.error(up.error); throw new Error("envio"); }
+      caminhos.push(caminho);
+    }
+  } catch (e) {
+    lbl.classList.remove("off");
+    m.textContent = { foto: "Não foi possível abrir uma das fotos. Tente tirar a foto de novo ou mande como print da tela.", grande: "O PDF passa de 10 MB. Mande fotos das páginas no lugar dele." }[e.message] || "Não foi possível enviar o arquivo. Confira a internet e tente de novo.";
+    return;
+  }
+  m.innerHTML = `<span class="spin"></span>A IA está lendo o cardápio. Pode levar até um minuto…`;
+  const { data, error } = await sb.functions.invoke("ler-cardapio", { body: { negocio_id: S.neg.id, caminhos } });
   lbl.classList.remove("off");
   if (error) {
     let cod = ""; try { const j = await error.context.json(); cod = j.erro; if (j.detalhe) console.warn("IA:", j.detalhe); } catch {}

@@ -47,8 +47,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "metodo" }, 405);
 
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  // Limpa espaços, quebras de linha e caracteres invisíveis que vêm junto ao colar a chave
+  const key = (Deno.env.get("ANTHROPIC_API_KEY") ?? "").replace(/[^A-Za-z0-9_\-]/g, "");
   if (!key) return json({ erro: "sem_chave" }, 503);
+  if (!key.startsWith("sk-ant-")) return json({ erro: "chave_invalida" }, 502);
 
   const { negocio_id, mes } = await req.json().catch(() => ({}));
   if (typeof negocio_id !== "string" || !/^\d{4}-\d{2}-01$/.test(String(mes))) return json({ erro: "parametros" }, 400);
