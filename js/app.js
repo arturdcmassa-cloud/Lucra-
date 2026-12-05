@@ -430,8 +430,8 @@ function vPromo() {
     const { data, error } = await sb.functions.invoke("sugerir-promocoes", { body: { negocio_id: S.neg.id, mes: S.mes + "-01" } });
     b.disabled = false;
     if (error) {
-      let cod = ""; try { cod = (await error.context.json()).erro; } catch {}
-      m.textContent = { sem_chave: "A IA ainda não foi ativada neste site (falta a chave da API no Supabase). As promoções calculadas abaixo continuam valendo.", limite: "Muitos pedidos seguidos. Tente de novo em alguns minutos.", sem_produtos: "Cadastre os produtos com preço antes.", limite_ia: `Você já usou as ${iaLim} ideias com IA deste mês. O limite renova no dia 1º${S.plano.id === "essencial" ? ", ou passe para o Profissional (50 por mês)" : ""}.`, plano_sem_ia: "As ideias com IA fazem parte dos planos pagos." }[cod] || "Não deu para gerar as ideias agora. Tente de novo em instantes.";
+      let cod = ""; try { const j = await error.context.json(); cod = j.erro; if (j.detalhe) console.warn("IA:", j.detalhe); } catch {}
+      m.textContent = { sem_chave: "A IA ainda não foi ativada neste site (falta a chave da API no Supabase). As promoções calculadas abaixo continuam valendo.", chave_invalida: "A chave da IA não foi aceita pela Anthropic. Confira se ela foi copiada inteira no Supabase.", sem_credito: "A conta da IA está sem crédito. Adicione crédito em console.anthropic.com → Billing.", limite: "Muitos pedidos seguidos. Tente de novo em alguns minutos.", sem_produtos: "Cadastre os produtos com preço antes.", limite_ia: `Você já usou as ${iaLim} ideias com IA deste mês. O limite renova no dia 1º${S.plano.id === "essencial" ? ", ou passe para o Profissional (50 por mês)" : ""}.`, plano_sem_ia: "As ideias com IA fazem parte dos planos pagos." }[cod] || "Não deu para gerar as ideias agora. Tente de novo em instantes.";
       return;
     }
     S.ideias = data.promocoes; S.plano.ia_usadas = iaUsadas + 1; vPromo(); $("#iaMsg").textContent = `Ideias geradas agora para ${longo(S.mes)}. Os preços foram conferidos.`;
@@ -644,12 +644,12 @@ async function lerCardapio(file) {
   const { data, error } = await sb.functions.invoke("ler-cardapio", { body: { negocio_id: S.neg.id, caminho } });
   lbl.classList.remove("off");
   if (error) {
-    let cod = ""; try { cod = (await error.context.json()).erro; } catch {}
+    let cod = ""; try { const j = await error.context.json(); cod = j.erro; if (j.detalhe) console.warn("IA:", j.detalhe); } catch {}
     m.textContent = {
       sem_chave: "A IA ainda não foi ativada neste site (falta a chave da API no Supabase). Cadastre os produtos à mão por enquanto.",
       plano_sem_cardapio: "A leitura de cardápio faz parte dos planos pagos.",
       limite_ia: `Você já usou as ${lim("ia_mes")} análises com IA deste mês. O limite renova no dia 1º.`,
-      limite: "Muitos pedidos seguidos. Tente de novo em alguns minutos.",
+      chave_invalida: "A chave da IA não foi aceita pela Anthropic. Confira se ela foi copiada inteira no Supabase.", sem_credito: "A conta da IA está sem crédito. Adicione crédito em console.anthropic.com → Billing.", limite: "Muitos pedidos seguidos. Tente de novo em alguns minutos.",
       arquivo_ilegivel: "A IA não conseguiu ler esse arquivo. Tente uma foto mais nítida, de frente e com boa luz.",
       formato_arquivo: "Envie uma foto (JPG, PNG ou WEBP) ou um PDF.",
       arquivo_grande: "O arquivo passa de 10 MB.",

@@ -100,17 +100,19 @@ Regras: o preço de cada promoção deve ser menor que a soma dos preços normai
   const client = new Anthropic({ apiKey: key });
   let resp;
   try {
-    resp = await client.beta.messages.create({
+    resp = await client.messages.create({
       model: "claude-opus-5-5",
       max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low", format: { type: "json_schema", schema } },
       messages: [{ role: "user", content: prompt }],
     } as any);
   } catch (e) {
-    const status = (e as { status?: number }).status;
-    return json({ erro: status === 429 ? "limite" : "ia" }, 502);
+    const err = e as { status?: number; message?: string };
+    console.error("anthropic", err.status, err.message);
+    const erro = err.status === 401 || err.status === 403 ? "chave_invalida"
+      : err.status === 402 || /credit|billing/i.test(err.message ?? "") ? "sem_credito"
+      : err.status === 429 ? "limite" : "ia";
+    return json({ erro, detalhe: err.message?.slice(0, 300) }, 502);
   }
   if (resp.stop_reason === "refusal") return json({ erro: "recusa" }, 502);
 
