@@ -212,7 +212,7 @@ function shell() {
   <div class="main">
     <header class="topbar"><div class="who"><b>${esc(S.neg.nome)}</b><span class="small mut">${esc(S.user.email)} · <a href="#planos" class="plano-tag${pago() ? " pago" : ""}">Plano ${esc(S.plano?.nome || "Grátis")}</a></span></div>
       <div class="ctl"><div class="monthnav"><button type="button" id="mAnt" aria-label="Mês anterior">‹</button><input type="month" id="mes" value="${S.mes}" aria-label="Mês"><button type="button" id="mProx" aria-label="Próximo mês">›</button></div>
-      <span class="save" id="save">Salvo</span></div></header>
+      <span class="save" id="save">Salvo</span><button type="button" class="sair-top" id="bSair3">Sair</button></div></header>
     <nav class="mobnav" aria-label="Menu">${links(false)}<a href="#" id="bSair2">Sair</a></nav>
     <main class="content" id="view"></main>
   </div></div>`;
@@ -224,7 +224,7 @@ function shell() {
     S.neg = S.negocios.find((n) => n.id === e.target.value); localStorage.setItem("lucra_neg", S.neg.id);
     await carregar(); shell();
   };
-  $("#bSair").onclick = $("#bSair2").onclick = (e) => { e.preventDefault(); sb.auth.signOut(); };
+  $("#bSair").onclick = $("#bSair2").onclick = $("#bSair3").onclick = (e) => { e.preventDefault(); sb.auth.signOut(); };
   const ir = async (k) => { if (!/^\d{4}-\d{2}$/.test(k)) return; S.mes = k; await carregar(); shell(); };
   $("#mes").onchange = (e) => ir(e.target.value);
   $("#mAnt").onclick = () => ir(addMes(S.mes, -1));

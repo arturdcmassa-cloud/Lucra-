@@ -256,3 +256,4 @@ tfoot td{font-weight:700;border-bottom:0;padding-top:12px}
 .cardapio.trava{border-style:dashed}
 label.btn{cursor:pointer}
 label.btn.off{pointer-events:none;opacity:.55}
+.sair-top{min-height:36px;padding:6px 14px;font-size:14px}
